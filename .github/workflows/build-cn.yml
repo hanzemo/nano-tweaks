@@ -1,0 +1,115 @@
+name: build Control26 (linux, manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      DEVICE_TARGET: "iphone:clang:latest:15.0"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: setup theos
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          path: theos
+          submodules: recursive
+
+      - name: cache sdks
+        id: cache-sdks
+        uses: actions/cache@v4
+        with:
+          path: theos/sdks
+          key: theos-sdks-16.5-linux
+
+      - name: download sdks
+        if: steps.cache-sdks.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git sdks-src
+          mkdir -p theos/sdks
+          cp -R sdks-src/*.sdk theos/sdks/
+          rm -rf sdks-src
+          ls -1 theos/sdks
+
+      - name: install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make git curl libplist-utils build-essential
+
+      # roothide/theos expects $THEOS/toolchain/linux/iphone/bin/clang.
+      # Ubuntu's clang can target arm64-apple-ios only if built with the
+      # Apple backend; the Swift Linux toolchain always is. Link it into the
+      # exact path Theos looks for.
+      - name: install swift toolchain
+        run: |
+          set -euo pipefail
+          U=ubuntu24.04
+          curl -fsSL -o /tmp/swift.tar.gz \
+            "https://download.swift.org/swift-6.0.3-release/${U}/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-${U}.tar.gz"
+          mkdir -p /opt/swift
+          tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          /opt/swift/usr/bin/clang --version | head -2
+
+      - name: set THEOS env var
+        run: echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
+
+      - name: wire toolchain into the path Theos expects
+        run: |
+          set -euo pipefail
+          TC="$THEOS/toolchain/linux/iphone/bin"
+          mkdir -p "$TC"
+          for t in clang clang++ ld ldid; do :; done
+          ln -sf /opt/swift/usr/bin/clang   "$TC/clang"
+          ln -sf /opt/swift/usr/bin/clang++ "$TC/clang++"
+          # Apple's linker lives in the Swift toolchain too
+          if [ -x /opt/swift/usr/bin/ld64.lld ]; then
+            ln -sf /opt/swift/usr/bin/ld64.lld "$TC/ld"
+          fi
+          ls -l "$TC"
+
+      - name: show host info
+        run: |
+          uname -a
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version | head -2
+          echo "THEOS=$THEOS"
+
+      - name: build Control26 (rootless)
+        run: |
+          set -euo pipefail
+          cd Control26
+          make clean
+          make package \
+            ARCHS="arm64 arm64e" \
+            TARGET="$DEVICE_TARGET" \
+            FINALPACKAGE=1
+          mkdir -p ../dist
+          for DEB in packages/*.deb; do
+            [ -e "$DEB" ] || continue
+            mv "$DEB" "../dist/$(basename "$DEB" .deb)_rootless_linux.deb"
+          done
+          rm -rf packages
+          ls -l ../dist
+
+      - name: verify architectures
+        run: |
+          for f in $(find Control26/.theos -name "*.dylib" 2>/dev/null); do
+            echo "== $f"
+            file "$f" || true
+          done
+          ls -l dist
+
+      - name: upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Control26-cn-linux
+          path: dist/*.deb
+          if-no-files-found: error
