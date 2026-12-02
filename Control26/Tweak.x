@@ -1724,7 +1724,9 @@ static void SignalBars(int *active, int *total) {
 
 static void StyleConnButton(UIView *b) {
     NSString *title = ConnTitle(b);
-    BOOL cellular = [title containsString:@"Cellular"] || [title containsString:@"Mobile"];
+    BOOL cellular = [title containsString:@"Cellular"] || [title containsString:@"Mobile"] ||
+                    [title containsString:@"蜂窝"] || [title containsString:@"行動"] ||
+                    [title containsString:@"行动"];
     UIView *round = RoundButtonIn(b);
     if (!round) return;
     C26Bars *bars = (C26Bars *)[round viewWithTag:CELL_TAG];
@@ -1769,7 +1771,7 @@ static NSString *ConnKey(NSString *title) {
             @[@"air",     @"Airplane", @"Aeroplane", @"飞行模式", @"飛航模式"],
             @[@"wifi",    @"Wi-Fi", @"WiFi", @"WLAN", @"无线局域网", @"無線區域網路"],
             @[@"airdrop", @"AirDrop", @"隔空投送", @"隔空傳送"],
-            @[@"cell",    @"Cellular", @"Mobile", @"蜂窝网络", @"行動服務", @"行動網路"],
+            @[@"cell",    @"Cellular", @"Mobile", @"蜂窝数据", @"蜂窝网络", @"行動服務", @"行動網路", @"行動數據"],
             @[@"bt",      @"Bluetooth", @"蓝牙", @"藍牙"],
             @[@"hotspot", @"Hotspot", @"个人热点", @"個人熱點"],
             @[@"dark",    @"Dark Mode", @"深色模式", @"夜间模式", @"夜間模式"],
@@ -1787,7 +1789,7 @@ static NSString *ConnKey(NSString *title) {
 // Fallback titles for the cards when Apple's button is missing, in Chinese.
 static NSString *ConnFallbackTitle(NSString *key) {
     return @{ @"air": @"飞行模式", @"wifi": @"Wi-Fi", @"airdrop": @"隔空投送",
-              @"cell": @"蜂窝网络", @"bt": @"蓝牙", @"hotspot": @"个人热点" }[key];
+              @"cell": @"蜂窝数据", @"bt": @"蓝牙", @"hotspot": @"个人热点" }[key];
 }
 
 static NSString *ConnSubtitle(UIView *b) {
