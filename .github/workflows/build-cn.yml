@@ -7,7 +7,11 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-13 is the last Intel (x86_64) macOS runner. Cross-compiling for
+    # arm64/arm64e does not need an ARM host - clang picks the target triple
+    # from TARGET - and Intel runners are usually queued far less than the
+    # Apple-silicon machines that macos-latest points at.
+    runs-on: macos-13
     timeout-minutes: 45
 
     env:
@@ -31,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: theos/sdks
-          key: theos-sdks-16.5-git
+          key: theos-sdks-16.5-git-intel
 
       - name: download sdks
         if: steps.cache-sdks.outputs.cache-hit != 'true'
@@ -50,6 +54,12 @@ jobs:
           brew install ldid make
           echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
 
+      - name: show host info
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version | head -1
+
       - name: build Control26 (rootless)
         run: |
           set -euo pipefail
@@ -66,6 +76,14 @@ jobs:
           done
           rm -rf packages
           ls -l ../dist
+
+      - name: verify architectures
+        run: |
+          for f in $(find . -name "*.dylib" -path "*\.theos*" 2>/dev/null); do
+            echo "== $f"
+            lipo -info "$f" || true
+          done
+          ls -l dist
 
       - name: upload package
         uses: actions/upload-artifact@v4
