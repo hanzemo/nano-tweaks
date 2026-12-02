@@ -1,6 +1,8 @@
-name: build Control26 (linux, manual)
+name: build Control26 (linux)
 
 on:
+  push:
+    branches: [fix/cn-connectivity]
   workflow_dispatch:
 
 jobs:
