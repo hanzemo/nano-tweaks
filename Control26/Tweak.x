@@ -1147,7 +1147,7 @@ static void StyleModule(UIView *module) {
     CGFloat ty = playing ? m + a + 7 * s : m + a + 16 * s;
     SetFrame(title, CGRectMake(m + 2 * s, ty, S.width - 2 * m, ceil(tf.lineHeight)));
     SetFrame(artist, CGRectMake(m + 2 * s, ty + ceil(tf.lineHeight), S.width - 2 * m, ceil(af.lineHeight)));
-    CrossfadeText(title, playing ? gNPTitle : @"Not Playing");
+    CrossfadeText(title, playing ? gNPTitle : @"未在播放");
     CrossfadeText(artist, playing ? gNPArtist : @"");
     artist.hidden = !playing;
 
@@ -1755,16 +1755,39 @@ static void StyleConnButton(UIView *b) {
 #pragma mark - iOS 26 connectivity cards
 
 static NSString *ConnKey(NSString *title) {
-    if ([title containsString:@"Airplane"] || [title containsString:@"Aeroplane"]) return @"air";
-    if ([title containsString:@"Wi-Fi"] || [title containsString:@"WLAN"]) return @"wifi";
-    if ([title containsString:@"AirDrop"]) return @"airdrop";
-    if ([title containsString:@"Cellular"] || [title containsString:@"Mobile"]) return @"cell";
-    if ([title containsString:@"Bluetooth"]) return @"bt";
-    if ([title containsString:@"Hotspot"]) return @"hotspot";
-    if ([title containsString:@"Dark Mode"]) return @"dark";
-    if ([title containsString:@"Night Shift"]) return @"night";
-    if ([title containsString:@"True Tone"]) return @"truetone";
-    return title.length ? title : @"?";
+    if (!title.length) return @"?";
+    // Matched against the *title*, which is localized by iOS: on a Chinese
+    // device Apple returns 蓝牙 / 蜂窝网络 / 隔空投送 / ... instead of
+    // Bluetooth / Cellular / AirDrop. Matching English only meant every
+    // control except "Wi-Fi" (still written "Wi-Fi" in Chinese) fell through
+    // to `return title` and was dropped, so only Wi-Fi could be laid out and
+    // tapped. Both languages are listed here on purpose.
+    static NSArray<NSArray<NSString *> *> *rules;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        rules = @[
+            @[@"air",     @"Airplane", @"Aeroplane", @"飞行模式", @"飛航模式"],
+            @[@"wifi",    @"Wi-Fi", @"WiFi", @"WLAN", @"无线局域网", @"無線區域網路"],
+            @[@"airdrop", @"AirDrop", @"隔空投送", @"隔空傳送"],
+            @[@"cell",    @"Cellular", @"Mobile", @"蜂窝网络", @"行動服務", @"行動網路"],
+            @[@"bt",      @"Bluetooth", @"蓝牙", @"藍牙"],
+            @[@"hotspot", @"Hotspot", @"个人热点", @"個人熱點"],
+            @[@"dark",    @"Dark Mode", @"深色模式", @"夜间模式", @"夜間模式"],
+            @[@"night",   @"Night Shift", @"夜览", @"夜覽"],
+            @[@"truetone",@"True Tone", @"原彩显示", @"原彩顯示"],
+        ];
+    });
+    for (NSArray *r in rules) {
+        for (NSString *kw in [r subarrayWithRange:NSMakeRange(1, r.count - 1)])
+            if ([title containsString:kw]) return r[0];
+    }
+    return title;
+}
+
+// Fallback titles for the cards when Apple's button is missing, in Chinese.
+static NSString *ConnFallbackTitle(NSString *key) {
+    return @{ @"air": @"飞行模式", @"wifi": @"Wi-Fi", @"airdrop": @"隔空投送",
+              @"cell": @"蜂窝网络", @"bt": @"蓝牙", @"hotspot": @"个人热点" }[key];
 }
 
 static NSString *ConnSubtitle(UIView *b) {
@@ -1862,7 +1885,12 @@ static void OpenSettingsPane(NSString *pane) {
     if ([cc respondsToSelector:d]) ((void (*)(id, SEL, BOOL, id))objc_msgSend)(cc, d, YES, nil);
 }
 static NSString *ShortConnName(NSString *t) {
-    NSDictionary *m = @{@"Airplane Mode": @"Airplane", @"Personal Hotspot": @"Hotspot", @"Cellular Data": @"Cellular", @"Mobile Data": @"Mobile"};
+    NSDictionary *m = @{@"Airplane Mode": @"Airplane", @"Personal Hotspot": @"Hotspot",
+                        @"Cellular Data": @"Cellular", @"Mobile Data": @"Mobile",
+                        @"飞行模式": @"飞行", @"个人热点": @"热点",
+                        @"蜂窝网络": @"蜂窝", @"蜂窝数据": @"蜂窝",
+                        @"蓝牙": @"蓝牙", @"隔空投送": @"隔空投送",
+                        @"无线局域网": @"无线网"};
     return m[t] ?: t;
 }
 @interface C26ConnCard : UIControl
@@ -3512,7 +3540,7 @@ static void ShowAddSheet(void) {
     [sheet addSubview:panel];
     UIView *pc = panel.contentView;
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, panel.bounds.size.width, 28)];
-    t.text = @"Add a Control"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor;
+    t.text = @"添加控件"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor;
     t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     [pc addSubview:t];
     UIButton *x = GlassButton(@"xmark", 14);
@@ -3551,7 +3579,7 @@ static void ShowAddSheet(void) {
     }
     if (!items.count) {
         UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(20, 40, sv.bounds.size.width - 40, 60)];
-        l.text = @"Every control is already in Control Center."; l.numberOfLines = 0; l.textAlignment = NSTextAlignmentCenter;
+        l.text = @"所有控件都已在控制中心里了。"; l.numberOfLines = 0; l.textAlignment = NSTextAlignmentCenter;
         l.textColor = [UIColor colorWithWhite:1 alpha:0.6]; l.font = [UIFont systemFontOfSize:15];
         [sv addSubview:l];
     }
@@ -3635,7 +3663,7 @@ static void ShowPowerOff(void) {
     [cancel addTarget:[C26PowerUI shared] action:@selector(cancel:) forControlEvents:UIControlEventTouchUpInside];
     [ui.contentView addSubview:cancel];
     UILabel *cl = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(cancel.frame) + 8, w.bounds.size.width, 20)];
-    cl.text = @"Cancel"; cl.textAlignment = NSTextAlignmentCenter; cl.textColor = UIColor.whiteColor; cl.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    cl.text = @"取消"; cl.textAlignment = NSTextAlignmentCenter; cl.textColor = UIColor.whiteColor; cl.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [ui.contentView addSubview:cl];
     [w addSubview:ui];
     [UIView animateWithDuration:0.3 animations:^{ ui.alpha = 1; }];
@@ -4003,7 +4031,7 @@ static void SeekTo(double t) {
 - (void)refresh {
     FetchNowPlaying();
     if (_art.image != gArtwork) [UIView transitionWithView:_art duration:0.3 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{ self.art.image = gArtwork; } completion:nil];
-    NSString *t = gNPTitle ?: @"Not Playing", *a = gNPArtist ?: @"";
+    NSString *t = gNPTitle ?: @"未在播放", *a = gNPArtist ?: @"";
     if (![_title.text isEqualToString:t]) _title.text = t;
     if (![_artist.text isEqualToString:a]) _artist.text = a;
     NSString *ps = gIsPlaying ? @"pause.fill" : @"play.fill";
@@ -4081,10 +4109,10 @@ static void SeekTo(double t) {
             UIControl *round = (UIControl *)RoundButtonIn(b);
             card.target = [round isKindOfClass:[UIControl class]] ? round : nil;
             card.apple = b;
-            NSString *title = b ? ConnTitle(b) : @{@"air": @"Airplane Mode", @"wifi": @"Wi-Fi", @"airdrop": @"AirDrop", @"cell": @"Cellular Data", @"bt": @"Bluetooth", @"hotspot": @"Personal Hotspot"}[k];
+            NSString *title = b ? ConnTitle(b) : ConnFallbackTitle(k);
             BOOL on = card.target ? card.target.isSelected : NO;
             NSString *sub = b ? ConnSubtitle(b) : @"";
-            if (!sub.length || [sub isEqualToString:title]) sub = on ? @"On" : @"Off";
+            if (!sub.length || [sub isEqualToString:title]) sub = on ? @"开" : @"关";
             if (![objc_getAssociatedObject(card, @selector(title)) isEqual:title]) { objc_setAssociatedObject(card, @selector(title), title, OBJC_ASSOCIATION_COPY_NONATOMIC); card.title.text = title; [card setNeedsLayout]; }
             if (![card.sub.text isEqualToString:sub]) { card.sub.text = sub; [card setNeedsLayout]; }
             if (card.bars) { int a, n; SignalBars(&a, &n); [card.bars setActive:a total:n color:on ? UIColor.whiteColor : [UIColor colorWithWhite:0.12 alpha:1]]; }
@@ -4545,12 +4573,12 @@ static void ShowPresets(void);
     [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.92 initialSpringVelocity:0 options:0 animations:^{ sh.backgroundColor = UIColor.clearColor; panel.transform = CGAffineTransformMakeScale(0.85, 0.85); panel.alpha = 0; } completion:^(__unused BOOL f) { [sh removeFromSuperview]; EditRoot(NO).hidden = NO; }];
 }
 - (void)save:(id)x {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Save Layout" message:@"Give this layout a name." preferredStyle:UIAlertControllerStyleAlert];
-    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"My Layout"; tf.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x2) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"保存布局" message:@"给这个布局起个名字。" preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.placeholder = @"我的布局"; tf.autocapitalizationType = UITextAutocapitalizationTypeWords; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x2) {
         NSString *n = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-        if (!n.length) n = [NSString stringWithFormat:@"Layout %lu", (unsigned long)Presets().count + 1];
+        if (!n.length) n = [NSString stringWithFormat:@"布局 %lu", (unsigned long)Presets().count + 1];
         SavePreset(n);
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [[gCCVC.viewIfLoaded viewWithTag:PRESET_TAG] removeFromSuperview];
@@ -4576,9 +4604,9 @@ static void ShowPresets(void);
     ShowPresets();
 }
 - (void)reset:(id)x {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Reset Layout?" message:@"Every control goes back to Apple's order and size." preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x2) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"重置布局？" message:@"所有控件都会回到 Apple 的排列和大小。" preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"重置" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x2) {
         [LayoutDefaults() removeObjectForKey:@"pos"]; [LayoutDefaults() removeObjectForKey:@"posOrder"]; [LayoutDefaults() removeObjectForKey:@"sizes"];
         [self close:nil];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ RelayoutCC(); UpdateEditUI(YES); });
@@ -4614,7 +4642,7 @@ static void ShowPresets(void) {
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sh addSubview:panel];
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, W, 28)];
-    t.text = @"Layouts"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
+    t.text = @"布局"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     [panel.contentView addSubview:t];
     UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 66, W, H - 66)];
     [panel.contentView addSubview:sv];
@@ -5200,7 +5228,7 @@ static void CCResetTap(UIViewController *self, SEL _cmd, id spec) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.nano.control26/reset"), NULL, NULL, YES);
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     UIPopoverPresentationController *pop = a.popoverPresentationController;
     if (pop) { pop.sourceView = self.view; pop.sourceRect = CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2, 1, 1); }
     [self presentViewController:a animated:YES completion:nil];
