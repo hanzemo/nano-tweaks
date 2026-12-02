@@ -1,0 +1,125 @@
+name: build cn-connectivity
+
+on:
+  push:
+    branches: [fix/cn-connectivity]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # ubuntu-latest is served immediately; macOS runners for public repos can
+    # sit queued for hours. roothide/theos ships a Linux toolchain (its ldid)
+    # but Theos still wants the iOS SDK + a clang that can target Apple. The
+    # approach below uses the Swift toolchain's clang, which is a real Apple
+    # clang and can emit arm64/arm64e Mach-O with -target.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      DEVICE_TARGET: "iphone:clang:latest:15.0"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make git curl unzip xz-utils \
+            build-essential libplist-utils
+
+      # Swift's Linux toolchain ships a full clang (with the Apple target
+      # support) that Theos can use as TARGET_CC. Ubuntu's stock clang can
+      # also target arm64-apple-ios, but only if it was built with that
+      # backend; the Swift build reliably has it.
+      - name: install swift toolchain
+        run: |
+          set -euo pipefail
+          SWIFT_UBUNTU=ubuntu24.04
+          curl -fsSL -o /tmp/swift.tar.gz \
+            "https://download.swift.org/swift-6.0.3-release/${SWIFT_UBUNTU}/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-${SWIFT_UBUNTU}.tar.gz"
+          mkdir -p /opt/swift
+          tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          echo "/opt/swift/usr/bin" >> "$GITHUB_PATH"
+          /opt/swift/usr/bin/clang --version
+
+      - name: setup theos
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          path: theos
+          submodules: recursive
+
+      - name: cache sdks
+        id: cache-sdks
+        uses: actions/cache@v4
+        with:
+          path: theos/sdks
+          key: theos-sdks-16.5-linux
+
+      - name: download sdks
+        if: steps.cache-sdks.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git sdks-src
+          mkdir -p theos/sdks
+          cp -R sdks-src/*.sdk theos/sdks/
+          rm -rf sdks-src
+          ls -1 theos/sdks
+
+      - name: set THEOS env var
+        run: echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
+
+      - name: build roothide toolchain (linux ldid)
+        run: |
+          set -euo pipefail
+          # Theos builds ldid from util/ldid on first package; give it a head
+          # start so a failure here is readable on its own.
+          cd "$THEOS"
+          if [ -f makefiles/libtool.mk ] || [ -d util/ldid ]; then
+            echo "ldid sources present:"
+            ls util/ldid | head
+          fi
+          cd "$GITHUB_WORKSPACE"
+
+      - name: show host info
+        run: |
+          uname -a
+          clang --version | head -2
+          echo "THEOS=$THEOS"
+
+      - name: build Control26 (rootless)
+        run: |
+          set -euo pipefail
+          cd Control26
+          make clean
+          make package \
+            ARCHS="arm64 arm64e" \
+            TARGET="$DEVICE_TARGET" \
+            FINALPACKAGE=1 \
+            TARGET_CC="clang" \
+            TARGET_CXX="clang++"
+          mkdir -p ../dist
+          for DEB in packages/*.deb; do
+            [ -e "$DEB" ] || continue
+            mv "$DEB" "../dist/$(basename "$DEB" .deb)_rootless_linux.deb"
+          done
+          rm -rf packages
+          ls -l ../dist
+
+      - name: verify architectures
+        run: |
+          for f in $(find Control26/.theos -name "*.dylib" 2>/dev/null); do
+            echo "== $f"
+            file "$f" || true
+            llvm-objdump -f "$f" 2>/dev/null | head -5 || true
+          done
+          ls -l dist
+
+      - name: upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Control26-cn-linux
+          path: dist/*.deb
+          if-no-files-found: error
