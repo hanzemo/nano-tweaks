@@ -45,11 +45,23 @@ jobs:
           rm -rf sdks-src
           ls -1 theos/sdks
 
+      # Ubuntu 24.04+ split libxml2: there is no installable binary named
+      # "libxml2" any more (runtime is libxml2-16 / libxml2t64, headers are
+      # libxml2-dev), which made this step die with
+      #   E: Package 'libxml2' has no installation candidate  (exit 100)
+      # Ask for libxml2-dev instead, and try the optional helpers one by one
+      # so a renamed package cannot abort the whole job again.
       - name: install deps
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot rsync curl perl zip git \
-            libxml2 libtinfo6 libplist-utils xz-utils
+          sudo apt-get install -y --no-install-recommends \
+            build-essential fakeroot rsync curl perl zip git xz-utils \
+            libxml2-dev libtinfo6
+          for pkg in libplist-utils libplist3 ldid; do
+            sudo apt-get install -y --no-install-recommends "$pkg" \
+              || echo "::warning::optional package $pkg not available"
+          done
 
       # Theos on Linux does not use the host clang: it hardcodes
       # $THEOS/toolchain/linux/iphone/bin/clang and .../ld64. That directory
