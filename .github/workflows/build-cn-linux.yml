@@ -1,0 +1,106 @@
+name: build cn-connectivity (linux)
+
+on:
+  push:
+    branches: [fix/cn-connectivity]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Linux runners start in seconds; macOS images were queueing for hours.
+    # Theos cross-compiles for iOS from Linux: the target triple comes from
+    # TARGET, so the dylib architectures are exactly the same as on macOS.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      DEVICE_TARGET: "iphone:clang:latest:15.0"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            make git curl xz-utils libssl-dev libplist-dev \
+            zlib1g-dev perl clang llvm lld
+
+      # ldid is not in Ubuntu's main/universe repos (it is a Procursus
+      # package), and Theos only builds it on demand when it needs to sign.
+      # Build it once here and put it on PATH.
+      - name: build ldid from source
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --recursive https://github.com/ProcursusTeam/ldid.git /tmp/ldid-src
+          cd /tmp/ldid-src
+          make CXX=clang++ -j"$(nproc)"
+          sudo install -m 0755 ldid /usr/local/bin/ldid
+          ldid -h 2>&1 | head -2 || true
+
+      - name: setup theos
+        run: |
+          git clone --recursive --depth=1 https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          ls -1 "$HOME/theos"
+
+      - name: cache sdks
+        id: cache-sdks
+        uses: actions/cache@v4
+        with:
+          path: ~/theos/sdks
+          key: theos-sdks-16.5-linux
+
+      - name: download sdks
+        if: steps.cache-sdks.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git sdks-src
+          mkdir -p "$HOME/theos/sdks"
+          cp -R sdks-src/*.sdk "$HOME/theos/sdks/"
+          rm -rf sdks-src
+          ls -1 "$HOME/theos/sdks"
+
+      - name: show host info
+        run: |
+          uname -a
+          clang --version | head -1
+          ldid -h 2>&1 | head -1 || true
+
+      - name: build Control26 (rootless)
+        run: |
+          set -euo pipefail
+          cd Control26
+          # Control26/Makefile does not hardcode xcrun (unlike some other
+          # projects), but on Linux we still pin the host toolchain.
+          make clean
+          make package \
+            ARCHS="arm64 arm64e" \
+            TARGET="$DEVICE_TARGET" \
+            FINALPACKAGE=1 \
+            TARGET_CC="clang" \
+            TARGET_CXX="clang++"
+          mkdir -p ../dist
+          for DEB in packages/*.deb; do
+            [ -e "$DEB" ] || continue
+            mv "$DEB" "../dist/$(basename "$DEB" .deb)_rootless_linux.deb"
+          done
+          rm -rf packages
+          ls -l ../dist
+
+      - name: verify architectures
+        run: |
+          for f in $(find . -name "*.dylib" -path "*\.theos*" 2>/dev/null); do
+            echo "== $f"
+            file "$f" || true
+          done
+          ls -l dist
+
+      - name: upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Control26-cn-linux
+          path: dist/*.deb
+          if-no-files-found: warn
