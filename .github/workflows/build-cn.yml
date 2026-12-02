@@ -1,0 +1,75 @@
+name: build cn-connectivity
+
+on:
+  push:
+    branches: [fix/cn-connectivity]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    env:
+      DEVICE_TARGET: "iphone:clang:latest:15.0"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: setup theos
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          path: theos
+          submodules: recursive
+
+      - name: cache sdks
+        id: cache-sdks
+        uses: actions/cache@v4
+        with:
+          path: theos/sdks
+          key: theos-sdks-16.5-git
+
+      - name: download sdks
+        if: steps.cache-sdks.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git sdks-src
+          mkdir -p theos/sdks
+          cp -R sdks-src/*.sdk theos/sdks/
+          rm -rf sdks-src
+          ls -1 theos/sdks
+
+      - name: set THEOS env var
+        run: echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
+
+      - name: install deps
+        run: |
+          brew install ldid make
+          echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
+
+      - name: build Control26 (rootless)
+        run: |
+          set -euo pipefail
+          cd Control26
+          make clean
+          make package \
+            ARCHS="arm64 arm64e" \
+            TARGET="$DEVICE_TARGET" \
+            FINALPACKAGE=1
+          mkdir -p ../dist
+          for DEB in packages/*.deb; do
+            [ -e "$DEB" ] || continue
+            mv "$DEB" "../dist/$(basename "$DEB" .deb)_rootless.deb"
+          done
+          rm -rf packages
+          ls -l ../dist
+
+      - name: upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Control26-cn
+          path: dist/*.deb
+          if-no-files-found: error
