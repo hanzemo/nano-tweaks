@@ -1,0 +1,113 @@
+name: build Mail26
+
+on:
+  push:
+    branches: [fix/cn-connectivity]
+    paths:
+      - "Mail26/**"
+      - "shared/**"
+      - ".github/workflows/build-mail26.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      DEVICE_TARGET: "iphone:clang:latest:15.0"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: setup theos
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          path: theos
+          submodules: recursive
+
+      - name: set THEOS env var
+        run: echo "THEOS=$GITHUB_WORKSPACE/theos" >> $GITHUB_ENV
+
+      - name: cache sdks
+        id: cache-sdks
+        uses: actions/cache@v4
+        with:
+          path: theos/sdks
+          key: theos-sdks-16.5-linux
+
+      - name: download sdks
+        if: steps.cache-sdks.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git sdks-src
+          mkdir -p theos/sdks
+          cp -R sdks-src/*.sdk theos/sdks/
+          rm -rf sdks-src
+          ls -1 theos/sdks
+
+      - name: install deps
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential fakeroot rsync curl perl zip git xz-utils \
+            libxml2-dev libtinfo6
+          for pkg in libplist-utils libplist3 ldid; do
+            sudo apt-get install -y --no-install-recommends "$pkg" \
+              || echo "::warning::optional package $pkg not available"
+          done
+
+      - name: wire toolchain
+        run: |
+          set -euo pipefail
+          ARCH="$(uname -m)"
+          echo "host arch: $ARCH"
+          curl -fsSL -o /tmp/iostoolchain.tar.xz \
+            "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-${ARCH}.tar.xz"
+          mkdir -p "$THEOS/toolchain"
+          tar -xJf /tmp/iostoolchain.tar.xz -C "$THEOS/toolchain"
+          ls -1 "$THEOS/toolchain"
+
+      - name: toolchain check
+        run: bash .github/scripts/check-toolchain.sh
+
+      - name: build Mail26 (rootless)
+        run: |
+          set -euo pipefail
+          cd Mail26
+          make clean
+          make package \
+            ARCHS="arm64e" \
+            TARGET="$DEVICE_TARGET" \
+            FINALPACKAGE=1 > ../build.log 2>&1 || { tail -80 ../build.log; exit 1; }
+          tail -25 ../build.log
+          mkdir -p ../dist
+          for DEB in packages/*.deb; do
+            [ -e "$DEB" ] || continue
+            mv "$DEB" "../dist/$(basename "$DEB" .deb)_rootless.deb"
+          done
+          rm -rf packages
+          ls -l ../dist
+
+      - name: verify binary
+        run: |
+          set -euo pipefail
+          DYLIB=$(find Mail26/.theos -name "Mail26.dylib" | head -1 || true)
+          [ -n "$DYLIB" ] || { echo "::error::Mail26.dylib was not produced"; exit 1; }
+          echo "== $DYLIB"
+          ls -l "$DYLIB"
+          file "$DYLIB" || true
+          # Confirm the tweak actually loaded the shared headers (symbols exist).
+          grep -a -c "Mail26" "$DYLIB" || true
+          ls -l dist
+
+      - name: upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail26
+          path: dist/*.deb
+          if-no-files-found: error

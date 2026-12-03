@@ -1,0 +1,9 @@
+Package: com.hanzemo.mail26
+Name: Mail26
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: iOS 26 Liquid Glass for Mail on iOS 15/16: glass toolbar at the bottom, glass search and compose buttons, glass navigation bar. Follows LiquidAss when it is installed.
+Maintainer: hanzemo
+Author: hanzemo
+Section: Tweaks
+Depends: mobilesubstrate, preferenceloader
