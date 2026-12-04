@@ -2177,7 +2177,6 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     s.k = 300; s.c = 13; s.tsx = s.tsy = 1; s.tx = s.ty = 0;
     s.vsx += kick; s.vsy += kick;
     WakeSpring(s);
-    BOOL airOn = [_key isEqualToString:@"air"] && _on;
     [UIView animateWithDuration:0.25 animations:^{ self.layer.opacity = 1.0f; }];
 }
 - (void)cancel { [self relax:0]; }
@@ -3613,6 +3612,7 @@ static void ShowAddSheet(void) {
 }
 
 // Slide to power off (iOS 26 look) + extra power actions
+static void PowerOffNow(void);   // used by C26RunPowerAction below
 static void PowerOffNow(void) {
     Class F = NSClassFromString(@"FBSystemService");
     id s = [F respondsToSelector:@selector(sharedInstance)] ? ((id (*)(id, SEL))objc_msgSend)(F, @selector(sharedInstance)) : nil;
@@ -3668,6 +3668,12 @@ static void C26RunPowerAction(C26PowerAction action) {
         ? @"/var/jb/usr/bin/launchctl" : @"/usr/bin/launchctl";
 
     switch (action) {
+        case C26PowerActionPowerOff: {
+            // handled by the slide handler itself; reached only if something
+            // routes a power-off through C26RunPowerAction()
+            PowerOffNow();
+            return;
+        }
         case C26PowerActionRespringUserspace: {
             // Preferred: launchctl's own userspace reboot (Dopamine supports it).
             if (C26TryExec(launchctl, "reboot", "userspace")) return;

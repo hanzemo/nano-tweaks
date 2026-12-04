@@ -186,7 +186,7 @@ static void NGApplyForceFilter(UIView *g, NSString *filter) {
     for (CALayer *l in g.layer.sublayers) {
         if ([l valueForKey:@"ngHidLayer"]) continue;
         BOOL decorative = [l isKindOfClass:[CAGradientLayer class]] ||
-                          (l.backgroundColor && CFGetAlphaComponent(l.backgroundColor) > 0.01f);
+                          (l.backgroundColor && CGColorGetAlpha(l.backgroundColor) > 0.01f);
         if (!decorative) continue;
         l.hidden = YES;
         [l setValue:@YES forKey:@"ngHidLayer"];
