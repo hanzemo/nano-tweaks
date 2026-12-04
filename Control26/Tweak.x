@@ -3728,69 +3728,56 @@ static void C26RunPowerAction(C26PowerAction action) {
 
 @interface C26PowerUI : NSObject
 + (instancetype)shared;
-- (void)action:(UIButton *)b;
-- (void)confirmAction:(UIButton *)b;
+- (void)drag:(UIPanGestureRecognizer *)g;
+- (void)cancel:(id)x;
 @end
 @implementation C26PowerUI { CGFloat _x0; }
 + (instancetype)shared { static C26PowerUI *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [C26PowerUI new]; }); return s; }
-// each extra button carries its C26PowerAction in its tag
-- (void)action:(UIButton *)b {
-    C26PowerAction a = (C26PowerAction)b.tag;
-    UIView *ui = nil;
-    for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
-    NSString *name = nil;
-    switch (a) {
-        case C26PowerActionRespringUserspace: name = @"重启用户空间"; break;
-        case C26PowerActionLogout:            name = @"注销"; break;
-        case C26PowerActionRespringSB:        name = @"强制重启桌面"; break;
-        case C26PowerActionSafeMode:          name = @"安全模式"; break;
-        case C26PowerActionReboot:            name = @"重启"; break;
+
+// Every row is its own track; the knob carries the C26PowerAction in its tag.
+// Sliding all the way to the right runs it - same gesture as Apple's power
+// slider, so nothing here can be triggered by a stray tap.
+- (void)drag:(UIPanGestureRecognizer *)g {
+    UIView *knob = g.view, *track = knob.superview;
+    C26PowerAction action = (C26PowerAction)knob.tag;
+    CGFloat maxX = track.bounds.size.width - knob.bounds.size.width / 2 - 6;
+    CGFloat minX = knob.bounds.size.width / 2 + 6;
+    UILabel *hint = (UILabel *)[track viewWithTag:3];
+    if (g.state == UIGestureRecognizerStateBegan) _x0 = knob.center.x;
+    CGFloat x = MIN(maxX, MAX(minX, _x0 + [g translationInView:track].x));
+    if (g.state == UIGestureRecognizerStateChanged) {
+        knob.center = CGPointMake(x, knob.center.y);
+        hint.alpha = MAX(0, 1 - (x - minX) / ((maxX - minX) * 0.6));
+        return;
     }
-    // Destructive actions ask once: a mis-tap here resprings the phone.
-    UIWindow *win = ui.window ?: UIApplication.sharedApplication.windows.firstObject;
-    UIViewController *vc = win.rootViewController;
-    while (vc.presentedViewController) vc = vc.presentedViewController;
-    UIAlertController *q = [UIAlertController alertControllerWithTitle:name
-                                                              message:nil
-                                                       preferredStyle:UIAlertControllerStyleAlert];
-    [q addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [q addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDestructive
-                                       handler:^(__unused UIAlertAction *x) {
-        [self confirmAction:b];
-    }]];
-    if (vc) [vc presentViewController:q animated:YES completion:nil];
-}
-- (void)confirmAction:(UIButton *)b {
-    C26PowerAction a = (C26PowerAction)b.tag;
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
-    UIView *ui = nil;
-    for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
-    [UIView animateWithDuration:0.25 animations:^{
-        ui.alpha = 0;
-    } completion:^(__unused BOOL f) {
-        C26RunPowerAction(a);
-    }];
+    if (g.state == UIGestureRecognizerStateEnded && x >= maxX - 4) {
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
+        UIView *ui = track.superview;
+        if (action == C26PowerActionPowerOff) {
+            // shutdown fades the whole overlay to black first
+            [UIView animateWithDuration:0.35 animations:^{
+                ui.backgroundColor = UIColor.blackColor;
+                for (UIView *s in ui.subviews) s.alpha = 0;
+            } completion:^(__unused BOOL f) { PowerOffNow(); }];
+            return;
+        }
+        [UIView animateWithDuration:0.25 animations:^{ ui.alpha = 0; } completion:^(__unused BOOL f) {
+            [ui removeFromSuperview];
+            C26RunPowerAction(action);
+        }];
+        return;
+    }
+    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.7 initialSpringVelocity:0 options:0
+                     animations:^{
+        knob.center = CGPointMake(minX, knob.center.y);
+        hint.alpha = 1;
+    } completion:nil];
 }
 
 - (void)cancel:(id)x {
     UIView *ui = nil;
     for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
     [UIView animateWithDuration:0.25 animations:^{ ui.alpha = 0; } completion:^(__unused BOOL f) { [ui removeFromSuperview]; }];
-}
-- (void)drag:(UIPanGestureRecognizer *)g {
-    UIView *knob = g.view, *track = knob.superview;
-    CGFloat maxX = track.bounds.size.width - knob.bounds.size.width / 2 - 6, minX = knob.bounds.size.width / 2 + 6;
-    UILabel *hint = (UILabel *)[track viewWithTag:3];
-    if (g.state == UIGestureRecognizerStateBegan) _x0 = knob.center.x;
-    CGFloat x = MIN(maxX, MAX(minX, _x0 + [g translationInView:track].x));
-    if (g.state == UIGestureRecognizerStateChanged) { knob.center = CGPointMake(x, knob.center.y); hint.alpha = MAX(0, 1 - (x - minX) / ((maxX - minX) * 0.6)); return; }
-    if (g.state == UIGestureRecognizerStateEnded && x >= maxX - 4) {
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
-        UIView *ui = track.superview;
-        [UIView animateWithDuration:0.35 animations:^{ ui.backgroundColor = UIColor.blackColor; for (UIView *s in ui.subviews) s.alpha = 0; } completion:^(__unused BOOL f) { PowerOffNow(); }];
-        return;
-    }
-    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.7 initialSpringVelocity:0 options:0 animations:^{ knob.center = CGPointMake(minX, knob.center.y); hint.alpha = 1; } completion:nil];
 }
 @end
 static void ShowPowerOff(void) {
@@ -3856,13 +3843,9 @@ static void ShowPowerOff(void) {
     }
     [CATransaction commit];
 
+    // cancel sits a fixed distance under the last track
     UIButton *cancel = GlassButton(@"xmark", 20);
-    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2,
-                              CGRectGetMinY(((UIView *)ui.contentView.subviews.lastObject).frame) + totalH - startY + 24,
-                              64, 64);
-    // place the cancel button a fixed distance under the last track
-    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2,
-                              startY + totalH + 24, 64, 64);
+    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2, startY + totalH + 24, 64, 64);
     RoundGlass(cancel);
     [cancel addTarget:[C26PowerUI shared] action:@selector(cancel:) forControlEvents:UIControlEventTouchUpInside];
     [ui.contentView addSubview:cancel];
