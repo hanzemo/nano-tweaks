@@ -3574,6 +3574,7 @@ static void ShowAddSheet(void) {
         circle.userInteractionEnabled = NO;
         circle.backgroundColor = UIColor.clearColor; circle.layer.cornerRadius = icon / 2;
         circle.layer.borderWidth = 0;
+        NGApplyForceFilter(circle, @"dylv.liquidglass.cc");   // 添加控件图标圆
         UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectInset(circle.bounds, 15, 15)];
         id img = it[@"icon"];
         iv.image = [img isKindOfClass:[UIImage class]] ? img : [UIImage systemImageNamed:@"square.grid.2x2.fill"];
@@ -4052,6 +4053,7 @@ static void SeekTo(double t) {
     CGFloat grow = _dragging ? 4 : 0;   // a touch wider while held
     _track.frame = CGRectMake(x - grow, (self.bounds.size.height - h) / 2, w + grow * 2, h);
     _track.layer.cornerRadius = h / 2;
+    NGApplyForceFilter(_track, @"dylv.liquidglass.cc");   // 滑块轨道
     CGFloat fw = _track.bounds.size.width * MAX(0, MIN(1, _value));
     _fill.frame = CGRectMake(0, 0, fw, h);
 }
@@ -4140,7 +4142,7 @@ static void SeekTo(double t) {
     _star.tintColor = [UIColor colorWithWhite:1 alpha:0.7];
     // AirPlay: a capsule with Apple's route picker on top of it
     _airCap = [UIView new]; _airCap.userInteractionEnabled = NO;
-    _airCap.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
+    _airCap.backgroundColor = UIColor.clearColor;
     UIImageView *ai = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"airplayaudio" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
     ai.tintColor = [UIColor colorWithWhite:1 alpha:0.85]; ai.tag = 1;
     UILabel *al = [UILabel new]; al.text = @"AirPlay"; al.tag = 2; al.textColor = [UIColor colorWithWhite:1 alpha:0.85]; al.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
@@ -4165,15 +4167,16 @@ static void SeekTo(double t) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize S = self.bounds.size;
-    _card.frame = self.bounds; _card.layer.borderWidth = gStyle18 ? 0 : 1;
+    _card.frame = self.bounds; _card.layer.borderWidth = 0;
     _card.layer.cornerRadius = MIN(40, MIN(S.width, S.height) * 0.22);
+    NGApplyForceFilter(_card, @"dylv.liquidglass.cc");   // 音乐大卡片
     if (_mode <= 2) {
         CGFloat pad = 16, a = S.height - pad * 2;
         _art.frame = CGRectMake(pad, pad, a, a); _art.layer.cornerRadius = 12;
         CGFloat x = pad + a + 16, w = S.width - x - pad;
         _title.frame = CGRectMake(x, pad + 2, w - 46, 22); _artist.frame = CGRectMake(x, pad + 25, w - 46, 20);
         _route.frame = CGRectMake(S.width - pad - 38, pad, 38, 38); _route.alpha = 1; _route.layer.cornerRadius = 19;
-        _route.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
+        _route.backgroundColor = UIColor.clearColor;
         CGFloat cy = pad + a * 0.66;
         // three evenly spaced buttons, play/pause in the middle of the text column
         CGFloat third = w / 3;
@@ -4220,6 +4223,7 @@ static void SeekTo(double t) {
     y += 50;
     CGFloat cw = 132, ch = 42;
     _airCap.frame = CGRectMake((S.width - cw) / 2, y, cw, ch); _airCap.layer.cornerRadius = ch / 2;
+    NGApplyForceFilter(_airCap, @"dylv.liquidglass.cc");   // AirPlay 胶囊
     [_airCap viewWithTag:1].frame = CGRectMake(20, (ch - 20) / 2, 22, 20);
     [_airCap viewWithTag:2].frame = CGRectMake(48, 0, cw - 56, ch);
     _route.frame = _airCap.frame; _route.alpha = 0.02;
