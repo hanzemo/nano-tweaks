@@ -3625,7 +3625,8 @@ static void PowerOffNow(void) {
 }
 
 typedef NS_ENUM(NSInteger, C26PowerAction) {
-    C26PowerActionRespringUserspace = 0,
+    C26PowerActionPowerOff = 0,
+    C26PowerActionRespringUserspace,
     C26PowerActionLogout,
     C26PowerActionRespringSB,
     C26PowerActionSafeMode,
@@ -3799,59 +3800,77 @@ static void ShowPowerOff(void) {
     ui.frame = w.bounds; ui.tag = POWERUI_TAG; ui.alpha = 0;
     ui.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
     NGApplyForce(ui);   // 关机界面
-    CGFloat tw = MIN(w.bounds.size.width - 56, 320), th = 68;
-    UIView *track = [[UIView alloc] initWithFrame:CGRectMake((w.bounds.size.width - tw) / 2, w.safeAreaInsets.top + 70, tw, th)];
-    track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16]; track.layer.cornerRadius = th / 2;
-    track.layer.borderWidth = 1; track.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(th, 0, tw - th - 12, th)];
-    hint.tag = 3; hint.text = @"滑动来关机"; hint.textAlignment = NSTextAlignmentCenter;
-    hint.textColor = [UIColor colorWithWhite:1 alpha:0.85]; hint.font = [UIFont systemFontOfSize:19 weight:UIFontWeightMedium];
-    [track addSubview:hint];
-    UIView *knob = [[UIView alloc] initWithFrame:CGRectMake(6, 6, th - 12, th - 12)];
-    knob.backgroundColor = UIColor.whiteColor; knob.layer.cornerRadius = (th - 12) / 2;
-    UIImageView *pi = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"power" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:21 weight:UIImageSymbolWeightBold]]];
-    pi.tintColor = UIColor.systemRedColor; pi.center = CGPointMake(knob.bounds.size.width / 2, knob.bounds.size.height / 2);
-    [knob addSubview:pi];
-    [knob addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:[C26PowerUI shared] action:@selector(drag:)]];
-    [track addSubview:knob];
-    [ui.contentView addSubview:track];
+
+    // Every action is a slide-to-confirm track. Order matches the list in the
+    // issue: 滑动来关机 / 重启用户空间 / 注销 / 强制重启桌面 / 安全模式 / 重启.
+    NSArray *rows = @[
+        @[ @(C26PowerActionPowerOff),          @"power",                           @"滑动来关机",     @"关机" ],
+        @[ @(C26PowerActionRespringUserspace), @"arrow.clockwise",                 @"滑动来重启用户空间", @"重启用户空间" ],
+        @[ @(C26PowerActionLogout),            @"rectangle.portrait.and.arrow.right", @"滑动来注销",   @"注销" ],
+        @[ @(C26PowerActionRespringSB),        @"house",                           @"滑动来强制重启桌面", @"强制重启桌面" ],
+        @[ @(C26PowerActionSafeMode),          @"shield.lefthalf.filled",          @"滑动来进入安全模式", @"安全模式" ],
+        @[ @(C26PowerActionReboot),            @"arrow.triangle.2.circlepath",     @"滑动来重启",     @"重启" ],
+    ];
+
+    CGFloat tw = MIN(w.bounds.size.width - 40, 340), th = 62, gapY = 14;
+    CGFloat totalH = rows.count * th + (rows.count - 1) * gapY;
+    CGFloat startY = (w.bounds.size.height - totalH) / 2 - 20;
+    if (startY < w.safeAreaInsets.top + 20) startY = w.safeAreaInsets.top + 20;
+
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    NSUInteger ri = 0;
+    for (NSArray *row in rows) {
+        C26PowerAction action = (C26PowerAction)[row[0] integerValue];
+        CGRect tf = CGRectMake((w.bounds.size.width - tw) / 2, startY + ri * (th + gapY), tw, th);
+
+        UIView *track = [[UIView alloc] initWithFrame:tf];
+        track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+        track.layer.cornerRadius = th / 2;
+        track.layer.borderWidth = 1;
+        track.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        track.clipsToBounds = YES;
+
+        UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(th, 0, tw - th - 12, th)];
+        hint.tag = 3;
+        hint.text = row[2];
+        hint.textAlignment = NSTextAlignmentCenter;
+        hint.textColor = [UIColor colorWithWhite:1 alpha:0.85];
+        hint.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+        hint.adjustsFontSizeToFitWidth = YES; hint.minimumScaleFactor = 0.7;
+        [track addSubview:hint];
+
+        UIView *knob = [[UIView alloc] initWithFrame:CGRectMake(6, 6, th - 12, th - 12)];
+        knob.backgroundColor = UIColor.whiteColor;
+        knob.layer.cornerRadius = (th - 12) / 2;
+        knob.tag = action;   // the drag handler reads the action from here
+        UIImageView *pi = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:row[1]
+                                                                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold]]];
+        pi.tintColor = (action == C26PowerActionPowerOff) ? UIColor.systemRedColor : UIColor.systemBlueColor;
+        pi.center = CGPointMake(knob.bounds.size.width / 2, knob.bounds.size.height / 2);
+        [knob addSubview:pi];
+        [knob addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:[C26PowerUI shared] action:@selector(drag:)]];
+        [track addSubview:knob];
+
+        [ui.contentView addSubview:track];
+        ri++;
+    }
+    [CATransaction commit];
+
     UIButton *cancel = GlassButton(@"xmark", 20);
-    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2, w.bounds.size.height - w.safeAreaInsets.bottom - 120, 64, 64); RoundGlass(cancel);
+    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2,
+                              CGRectGetMinY(((UIView *)ui.contentView.subviews.lastObject).frame) + totalH - startY + 24,
+                              64, 64);
+    // place the cancel button a fixed distance under the last track
+    cancel.frame = CGRectMake((w.bounds.size.width - 64) / 2,
+                              startY + totalH + 24, 64, 64);
+    RoundGlass(cancel);
     [cancel addTarget:[C26PowerUI shared] action:@selector(cancel:) forControlEvents:UIControlEventTouchUpInside];
     [ui.contentView addSubview:cancel];
-    UILabel *cl = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(cancel.frame) + 8, w.bounds.size.width, 20)];
-    cl.text = @"取消"; cl.textAlignment = NSTextAlignmentCenter; cl.textColor = UIColor.whiteColor; cl.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    UILabel *cl = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(cancel.frame) + 6, w.bounds.size.width, 18)];
+    cl.text = @"取消"; cl.textAlignment = NSTextAlignmentCenter;
+    cl.textColor = [UIColor colorWithWhite:1 alpha:0.8];
+    cl.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     [ui.contentView addSubview:cl];
-
-    // Extra power actions, a row of glass circles above the cancel button.
-    // Order: 重启用户空间, 注销, 强制重启桌面, 安全模式, 重启.
-    NSArray *actions = @[
-        @[ @(C26PowerActionRespringUserspace), @"arrow.clockwise",         @"重启用户空间" ],
-        @[ @(C26PowerActionLogout),            @"rectangle.portrait.and.arrow.right", @"注销" ],
-        @[ @(C26PowerActionRespringSB),        @"house",                    @"强制重启桌面" ],
-        @[ @(C26PowerActionSafeMode),          @"shield.lefthalf.filled",   @"安全模式" ],
-        @[ @(C26PowerActionReboot),            @"power",                    @"重启" ],
-    ];
-    CGFloat iconSize = 52, gapX = 18;
-    CGFloat totalW = actions.count * iconSize + (actions.count - 1) * gapX;
-    CGFloat startX = (w.bounds.size.width - totalW) / 2;
-    CGFloat rowY = w.bounds.size.height - w.safeAreaInsets.bottom - 250;
-    NSUInteger ai = 0;
-    for (NSArray *a in actions) {
-        UIButton *btn = GlassButton(a[1], 18);
-        btn.tag = [a[0] integerValue];
-        btn.frame = CGRectMake(startX + ai * (iconSize + gapX), rowY, iconSize, iconSize);
-        RoundGlass(btn);
-        [btn addTarget:[C26PowerUI shared] action:@selector(action:) forControlEvents:UIControlEventTouchUpInside];
-        [ui.contentView addSubview:btn];
-        UILabel *cap = [[UILabel alloc] initWithFrame:CGRectMake(btn.frame.origin.x - 12, CGRectGetMaxY(btn.frame) + 6, iconSize + 24, 16)];
-        cap.text = a[2]; cap.textAlignment = NSTextAlignmentCenter;
-        cap.textColor = [UIColor colorWithWhite:1 alpha:0.85];
-        cap.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
-        cap.adjustsFontSizeToFitWidth = YES; cap.minimumScaleFactor = 0.75;
-        [ui.contentView addSubview:cap];
-        ai++;
-    }
 
     [w addSubview:ui];
     [UIView animateWithDuration:0.3 animations:^{ ui.alpha = 1; }];
