@@ -129,6 +129,10 @@
 #import <substrate.h>
 #import <mach-o/dyld.h>
 #include "../shared/NanoGlass.h"
+#include <unistd.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <signal.h>
 
 @interface MRUNowPlayingView : UIView @end
 @interface CCUIBaseSliderView : UIView @end
@@ -2885,7 +2889,7 @@ static void RoundGlass(UIButton *b) {
     fx.layer.cornerRadius = MIN(b.bounds.size.width, b.bounds.size.height) / 2;
     if (b.imageView) [b bringSubviewToFront:b.imageView];
     if (b.titleLabel) [b bringSubviewToFront:b.titleLabel];
-    NGApply(fx);   // 1.2.2: with LiquidAss, the same liquid glass as MusicPill
+    NGApplyForce(fx);   // 1.2.2: same liquid glass as MusicPill (force: LiquidAss always draws near us)
 }
 static void Pop(UIView *v) {
     [UIView animateWithDuration:0.12 animations:^{ v.transform = CGAffineTransformMakeScale(0.88, 0.88); } completion:^(__unused BOOL f) {
@@ -3609,7 +3613,7 @@ static void ShowAddSheet(void) {
     }
 }
 
-// Slide to power off (iOS 26 look)
+// Slide to power off (iOS 26 look) + extra power actions
 static void PowerOffNow(void) {
     Class F = NSClassFromString(@"FBSystemService");
     id s = [F respondsToSelector:@selector(sharedInstance)] ? ((id (*)(id, SEL))objc_msgSend)(F, @selector(sharedInstance)) : nil;
@@ -3619,11 +3623,154 @@ static void PowerOffNow(void) {
     id app = UIApplication.sharedApplication;
     if ([app respondsToSelector:b]) ((void (*)(id, SEL))objc_msgSend)(app, b);
 }
+
+typedef NS_ENUM(NSInteger, C26PowerAction) {
+    C26PowerActionRespringUserspace = 0,
+    C26PowerActionLogout,
+    C26PowerActionRespringSB,
+    C26PowerActionSafeMode,
+    C26PowerActionReboot,
+};
+
+// SpringBoard runs as mobile, so anything that needs root goes through a
+// helper. Try the private FBSystemService API first (that is what Apple's own
+// power menu uses and what PowerOffNow() already relies on), then fall back to
+// posix_spawn of the stock binaries. A failed press must never take
+// SpringBoard down with it, so every path is guarded.
+static void C26SpawnArgs(const char *path, const char *a1, const char *a2) {
+    if (access(path, X_OK) != 0) return;
+    const char *argv[4] = { path, a1, a2, NULL };
+    int argc = 1 + (a1 ? 1 : 0) + (a2 ? 1 : 0);
+    argv[argc] = NULL;
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    pid_t pid = 0;
+    posix_spawn(&pid, path, &fa, NULL, (char *const *)argv, NULL);
+    posix_spawn_file_actions_destroy(&fa);
+}
+static BOOL C26TryExec(NSString *path, const char *a1, const char *a2) {
+    if (!path.length || access(path.UTF8String, X_OK) != 0) return NO;
+    C26SpawnArgs(path.UTF8String, a1, a2);
+    return YES;
+}
+
+static void C26RunPowerAction(C26PowerAction action) {
+    Class F = NSClassFromString(@"FBSystemService");
+    id svc = (F && [F respondsToSelector:@selector(sharedInstance)])
+        ? ((id (*)(id, SEL))objc_msgSend)(F, @selector(sharedInstance)) : nil;
+
+    // killall lives in /usr/bin on rootless and under /var/jb on roothide.
+    NSString *killall = access("/var/jb/usr/bin/killall", X_OK) == 0
+        ? @"/var/jb/usr/bin/killall" : @"/usr/bin/killall";
+    NSString *launchctl = access("/var/jb/usr/bin/launchctl", X_OK) == 0
+        ? @"/var/jb/usr/bin/launchctl" : @"/usr/bin/launchctl";
+
+    switch (action) {
+        case C26PowerActionRespringUserspace: {
+            // Preferred: launchctl's own userspace reboot (Dopamine supports it).
+            if (C26TryExec(launchctl, "reboot", "userspace")) return;
+            SEL r = NSSelectorFromString(@"reboot");
+            if (svc && [svc respondsToSelector:r]) {
+                ((void (*)(id, SEL))objc_msgSend)(svc, r);
+                return;
+            }
+            C26TryExec(killall, "SpringBoard", NULL);
+            return;
+        }
+        case C26PowerActionLogout: {
+            SEL lo = NSSelectorFromString(@"logout");
+            if (svc && [svc respondsToSelector:lo]) {
+                ((void (*)(id, SEL))objc_msgSend)(svc, lo);
+                return;
+            }
+            C26TryExec(killall, "SpringBoard", NULL);
+            return;
+        }
+        case C26PowerActionRespringSB: {
+            C26TryExec(killall, "SpringBoard", NULL);
+            return;
+        }
+        case C26PowerActionSafeMode: {
+            // ElleKit and Substrate both honour a marker file; write it and
+            // respring so the next launch comes up without our tweaks.
+            for (NSString *path in @[ @"/var/jb/var/mobile/Library/Preferences/ellekit.safemode",
+                                      @"/var/mobile/Library/Preferences/ellekit.safemode" ]) {
+                if ([[NSFileManager defaultManager] createFileAtPath:path
+                                                            contents:[NSData data]
+                                                             attributes:nil]) break;
+            }
+            Class SF = NSClassFromString(@"SafeModeController");
+            if (SF && [SF respondsToSelector:@selector(sharedInstance)]) {
+                id sm = ((id (*)(id, SEL))objc_msgSend)(SF, @selector(sharedInstance));
+                SEL e = NSSelectorFromString(@"enterSafeMode");
+                if ([sm respondsToSelector:e]) {
+                    ((void (*)(id, SEL))objc_msgSend)(sm, e);
+                    return;
+                }
+            }
+            C26TryExec(killall, "SpringBoard", NULL);
+            return;
+        }
+        case C26PowerActionReboot: {
+            SEL sr = NSSelectorFromString(@"shutdownAndReboot:");
+            if (svc && [svc respondsToSelector:sr]) {
+                ((void (*)(id, SEL, BOOL))objc_msgSend)(svc, sr, YES);
+                return;
+            }
+            C26TryExec(@"/sbin/reboot", NULL, NULL);
+            return;
+        }
+    }
+}
+
 @interface C26PowerUI : NSObject
 + (instancetype)shared;
+- (void)action:(UIButton *)b;
+- (void)confirmAction:(UIButton *)b;
 @end
 @implementation C26PowerUI { CGFloat _x0; }
 + (instancetype)shared { static C26PowerUI *s; static dispatch_once_t o; dispatch_once(&o, ^{ s = [C26PowerUI new]; }); return s; }
+// each extra button carries its C26PowerAction in its tag
+- (void)action:(UIButton *)b {
+    C26PowerAction a = (C26PowerAction)b.tag;
+    UIView *ui = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
+    NSString *name = nil;
+    switch (a) {
+        case C26PowerActionRespringUserspace: name = @"重启用户空间"; break;
+        case C26PowerActionLogout:            name = @"注销"; break;
+        case C26PowerActionRespringSB:        name = @"强制重启桌面"; break;
+        case C26PowerActionSafeMode:          name = @"安全模式"; break;
+        case C26PowerActionReboot:            name = @"重启"; break;
+    }
+    // Destructive actions ask once: a mis-tap here resprings the phone.
+    UIWindow *win = ui.window ?: UIApplication.sharedApplication.windows.firstObject;
+    UIViewController *vc = win.rootViewController;
+    while (vc.presentedViewController) vc = vc.presentedViewController;
+    UIAlertController *q = [UIAlertController alertControllerWithTitle:name
+                                                              message:nil
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [q addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [q addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDestructive
+                                       handler:^(__unused UIAlertAction *x) {
+        [self confirmAction:b];
+    }]];
+    if (vc) [vc presentViewController:q animated:YES completion:nil];
+}
+- (void)confirmAction:(UIButton *)b {
+    C26PowerAction a = (C26PowerAction)b.tag;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy] impactOccurred];
+    UIView *ui = nil;
+    for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
+    [UIView animateWithDuration:0.25 animations:^{
+        ui.alpha = 0;
+    } completion:^(__unused BOOL f) {
+        C26RunPowerAction(a);
+    }];
+}
+
 - (void)cancel:(id)x {
     UIView *ui = nil;
     for (UIWindow *w in UIApplication.sharedApplication.windows) { UIView *v = [w viewWithTag:POWERUI_TAG]; if (v) ui = v; }
@@ -3675,6 +3822,37 @@ static void ShowPowerOff(void) {
     UILabel *cl = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(cancel.frame) + 8, w.bounds.size.width, 20)];
     cl.text = @"取消"; cl.textAlignment = NSTextAlignmentCenter; cl.textColor = UIColor.whiteColor; cl.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
     [ui.contentView addSubview:cl];
+
+    // Extra power actions, a row of glass circles above the cancel button.
+    // Order: 重启用户空间, 注销, 强制重启桌面, 安全模式, 重启.
+    NSArray *actions = @[
+        @[ @(C26PowerActionRespringUserspace), @"arrow.clockwise",         @"重启用户空间" ],
+        @[ @(C26PowerActionLogout),            @"rectangle.portrait.and.arrow.right", @"注销" ],
+        @[ @(C26PowerActionRespringSB),        @"house",                    @"强制重启桌面" ],
+        @[ @(C26PowerActionSafeMode),          @"shield.lefthalf.filled",   @"安全模式" ],
+        @[ @(C26PowerActionReboot),            @"power",                    @"重启" ],
+    ];
+    CGFloat iconSize = 52, gapX = 18;
+    CGFloat totalW = actions.count * iconSize + (actions.count - 1) * gapX;
+    CGFloat startX = (w.bounds.size.width - totalW) / 2;
+    CGFloat rowY = w.bounds.size.height - w.safeAreaInsets.bottom - 250;
+    NSUInteger ai = 0;
+    for (NSArray *a in actions) {
+        UIButton *btn = GlassButton(a[1], 18);
+        btn.tag = [a[0] integerValue];
+        btn.frame = CGRectMake(startX + ai * (iconSize + gapX), rowY, iconSize, iconSize);
+        RoundGlass(btn);
+        [btn addTarget:[C26PowerUI shared] action:@selector(action:) forControlEvents:UIControlEventTouchUpInside];
+        [ui.contentView addSubview:btn];
+        UILabel *cap = [[UILabel alloc] initWithFrame:CGRectMake(btn.frame.origin.x - 12, CGRectGetMaxY(btn.frame) + 6, iconSize + 24, 16)];
+        cap.text = a[2]; cap.textAlignment = NSTextAlignmentCenter;
+        cap.textColor = [UIColor colorWithWhite:1 alpha:0.85];
+        cap.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+        cap.adjustsFontSizeToFitWidth = YES; cap.minimumScaleFactor = 0.75;
+        [ui.contentView addSubview:cap];
+        ai++;
+    }
+
     [w addSubview:ui];
     [UIView animateWithDuration:0.3 animations:^{ ui.alpha = 1; }];
 }
