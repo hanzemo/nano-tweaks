@@ -829,7 +829,7 @@ static C26PassView *BuildOverlay(UIView *module) {
     art.contentMode = UIViewContentModeScaleAspectFill;
     art.clipsToBounds = YES;
     art.layer.cornerCurve = kCACornerCurveContinuous;
-    art.backgroundColor = UIColor.clearColor;
+    art.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
     [o addSubview:art];
 
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
@@ -3587,7 +3587,14 @@ static void ShowAddSheet(void) {
         circle.userInteractionEnabled = NO;
         circle.backgroundColor = UIColor.clearColor; circle.layer.cornerRadius = icon / 2;
         circle.layer.borderWidth = 0;
-        NGApplyForceFilter(circle, @"dylv.liquidglass.tabbar");   // 添加控件图标圆
+        UIVisualEffectView *cglass = [[UIVisualEffectView alloc] initWithEffect:nil];
+        cglass.userInteractionEnabled = NO;
+        cglass.backgroundColor = UIColor.clearColor;
+        cglass.clipsToBounds = YES;
+        cglass.frame = circle.bounds;
+        cglass.layer.cornerRadius = icon / 2;
+        [circle insertSubview:cglass atIndex:0];
+        NGApplyForceFilter(cglass, @"dylv.liquidglass.tabbar");   // 添加控件图标圆
         UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectInset(circle.bounds, 15, 15)];
         id img = it[@"icon"];
         iv.image = [img isKindOfClass:[UIImage class]] ? img : [UIImage systemImageNamed:@"square.grid.2x2.fill"];
@@ -3835,7 +3842,14 @@ static void ShowPowerOff(void) {
         track.layer.cornerRadius = th / 2;
         track.layer.borderWidth = 0;
         track.clipsToBounds = YES;
-        NGApplyForceFilter(track, @"dylv.liquidglass.tabbar");   // 滑动轨道用玻璃
+        UIVisualEffectView *tglass = [[UIVisualEffectView alloc] initWithEffect:nil];
+        tglass.userInteractionEnabled = NO;
+        tglass.backgroundColor = UIColor.clearColor;
+        tglass.clipsToBounds = YES;
+        tglass.frame = track.bounds;
+        tglass.layer.cornerRadius = th / 2;
+        [track insertSubview:tglass atIndex:0];
+        NGApplyForceFilter(tglass, @"dylv.liquidglass.tabbar");   // 滑动轨道用玻璃
 
         UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(th, 0, tw - th - 12, th)];
         hint.tag = 3;
@@ -4052,6 +4066,11 @@ static void SeekTo(double t) {
 }
 - (instancetype)initWithFrame:(CGRect)f {
     if (!(self = [super initWithFrame:f])) return nil;
+    _glassBox = [[UIVisualEffectView alloc] initWithEffect:nil];
+    _glassBox.userInteractionEnabled = NO;
+    _glassBox.backgroundColor = UIColor.clearColor;
+    _glassBox.clipsToBounds = YES;
+    [self insertSubview:_glassBox atIndex:0];
     _track = [UIView new]; _track.userInteractionEnabled = NO; _track.backgroundColor = UIColor.clearColor; _track.clipsToBounds = YES;
     _fill = [UIView new]; _fill.userInteractionEnabled = NO; _fill.backgroundColor = UIColor.whiteColor;
     [_track addSubview:_fill]; [self addSubview:_track];
@@ -4066,7 +4085,9 @@ static void SeekTo(double t) {
     CGFloat grow = _dragging ? 4 : 0;   // a touch wider while held
     _track.frame = CGRectMake(x - grow, (self.bounds.size.height - h) / 2, w + grow * 2, h);
     _track.layer.cornerRadius = h / 2;
-    NGApplyForceFilter(_track, @"dylv.liquidglass.tabbar");   // 滑块轨道
+    _glassBox.frame = _track.frame;
+    _glassBox.layer.cornerRadius = h / 2;
+    NGApplyForceFilter(_glassBox, @"dylv.liquidglass.tabbar");   // 滑块轨道
     CGFloat fw = _track.bounds.size.width * MAX(0, MIN(1, _value));
     _fill.frame = CGRectMake(0, 0, fw, h);
 }
@@ -4109,6 +4130,8 @@ static void SeekTo(double t) {
 @property (nonatomic, strong) AVRoutePickerView *route;
 @property (nonatomic, strong) UIView *airCap;
 @property (nonatomic) int mode;   // 2: strip, 4: player, 6+: big artwork
+@property (nonatomic, strong) UIVisualEffectView *glassBox;
+@property (nonatomic, strong) UIVisualEffectView *airGlass;
 @end
 @implementation C26BigPlayer
 - (UIButton *)btn:(NSString *)sym pt:(CGFloat)pt cmd:(int)cmd {
@@ -4124,13 +4147,22 @@ static void SeekTo(double t) {
 - (instancetype)initWithFrame:(CGRect)f {
     if (!(self = [super initWithFrame:f])) return nil;
     self.tag = BIG_TAG;
+    // 玻璃容器走 UIVisualEffectView，和连接卡片 / 二级菜单同一条路径
+    _glassBox = [[UIVisualEffectView alloc] initWithEffect:nil];
+    _glassBox.userInteractionEnabled = NO;
+    _glassBox.backgroundColor = UIColor.clearColor;
+    _glassBox.clipsToBounds = YES;
+    _glassBox.layer.cornerCurve = kCACornerCurveContinuous;
+    [self insertSubview:_glassBox atIndex:0];
     _card = [UIView new]; _card.userInteractionEnabled = NO;
     _card.backgroundColor = UIColor.clearColor;
     _card.layer.borderWidth = 0;
     _card.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_card];
     _art = [UIImageView new]; _art.contentMode = UIViewContentModeScaleAspectFill; _art.clipsToBounds = YES;
-    _art.layer.cornerCurve = kCACornerCurveContinuous; _art.backgroundColor = UIColor.clearColor;
+    // 没有封面时也要有块底，否则整块是空的
+    _art.layer.cornerCurve = kCACornerCurveContinuous;
+    _art.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
     [self addSubview:_art];
     _title = [UILabel new]; _title.textColor = UIColor.whiteColor; _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _artist = [UILabel new]; _artist.textColor = [UIColor colorWithWhite:1 alpha:0.62]; _artist.font = [UIFont systemFontOfSize:16];
@@ -4182,7 +4214,9 @@ static void SeekTo(double t) {
     CGSize S = self.bounds.size;
     _card.frame = self.bounds; _card.layer.borderWidth = 0;
     _card.layer.cornerRadius = MIN(40, MIN(S.width, S.height) * 0.22);
-    NGApplyForceFilter(_card, @"dylv.liquidglass.tabbar");   // 音乐大卡片
+    _glassBox.frame = self.bounds;
+    _glassBox.layer.cornerRadius = _card.layer.cornerRadius;
+    NGApplyForceFilter(_glassBox, @"dylv.liquidglass.tabbar");   // 音乐大卡片
     if (_mode <= 2) {
         CGFloat pad = 16, a = S.height - pad * 2;
         _art.frame = CGRectMake(pad, pad, a, a); _art.layer.cornerRadius = 12;
@@ -4236,7 +4270,16 @@ static void SeekTo(double t) {
     y += 50;
     CGFloat cw = 132, ch = 42;
     _airCap.frame = CGRectMake((S.width - cw) / 2, y, cw, ch); _airCap.layer.cornerRadius = ch / 2;
-    NGApplyForceFilter(_airCap, @"dylv.liquidglass.tabbar");   // AirPlay 胶囊
+    if (!_airGlass) {
+        _airGlass = [[UIVisualEffectView alloc] initWithEffect:nil];
+        _airGlass.userInteractionEnabled = NO;
+        _airGlass.backgroundColor = UIColor.clearColor;
+        _airGlass.clipsToBounds = YES;
+        [_airCap insertSubview:_airGlass atIndex:0];
+    }
+    _airGlass.frame = _airCap.bounds;
+    _airGlass.layer.cornerRadius = ch / 2;
+    NGApplyForceFilter(_airGlass, @"dylv.liquidglass.tabbar");   // AirPlay 胶囊
     [_airCap viewWithTag:1].frame = CGRectMake(20, (ch - 20) / 2, 22, 20);
     [_airCap viewWithTag:2].frame = CGRectMake(48, 0, cw - 56, ch);
     _route.frame = _airCap.frame; _route.alpha = 0.02;
