@@ -834,6 +834,7 @@ static C26PassView *BuildOverlay(UIView *module) {
     glass.layer.cornerCurve = kCACornerCurveContinuous;
     glass.userInteractionEnabled = NO;
     [o addSubview:glass];
+    NGApply(glass);   // music module: LiquidAss glass instead of the system blur
 
     // Apple's own AirPlay picker button: tapping it opens the real AirPlay menu.
     AVRoutePickerView *air = [AVRoutePickerView new];
@@ -977,6 +978,7 @@ static C26PassView *BuildExpandedOverlay(UIView *module) {
     cap.clipsToBounds = YES;
     cap.layer.cornerCurve = kCACornerCurveContinuous;
     [o addSubview:cap];
+    NGApply(cap);   // AirPlay capsule: LiquidAss glass instead of the system blur
 
     AVRoutePickerView *picker = [AVRoutePickerView new];
     picker.tag = 22;
@@ -2117,6 +2119,10 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     _circle.layer.cornerRadius = d / 2;
     _icon.frame = _circle.bounds;
     _bars.frame = CGRectMake((d - 20) / 2, (d - 16) / 2, 20, 16);
+    // LiquidAss's own glass behind the whole card (iOS 26 tiles). Called from
+    // layoutSubviews because the corner radius is only known here, and NGApply
+    // is cheap: it re-fits an existing glass view instead of making a new one.
+    NGApply(self);
 }
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _touchStart = [touch locationInView:self];
@@ -3540,6 +3546,7 @@ static void ShowAddSheet(void) {
     panel.layer.cornerRadius = 38; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sheet addSubview:panel];
+    NGApply(panel);   // 添加控件面板
     UIView *pc = panel.contentView;
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, panel.bounds.size.width, 28)];
     t.text = @"添加控件"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor;
@@ -3644,12 +3651,13 @@ static void ShowPowerOff(void) {
     UIVisualEffectView *ui = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
     ui.frame = w.bounds; ui.tag = POWERUI_TAG; ui.alpha = 0;
     ui.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    NGApply(ui);   // 关机界面
     CGFloat tw = MIN(w.bounds.size.width - 56, 320), th = 68;
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake((w.bounds.size.width - tw) / 2, w.safeAreaInsets.top + 70, tw, th)];
     track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16]; track.layer.cornerRadius = th / 2;
     track.layer.borderWidth = 1; track.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
     UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(th, 0, tw - th - 12, th)];
-    hint.tag = 3; hint.text = @"slide to power off"; hint.textAlignment = NSTextAlignmentCenter;
+    hint.tag = 3; hint.text = @"滑动来关机"; hint.textAlignment = NSTextAlignmentCenter;
     hint.textColor = [UIColor colorWithWhite:1 alpha:0.85]; hint.font = [UIFont systemFontOfSize:19 weight:UIFontWeightMedium];
     [track addSubview:hint];
     UIView *knob = [[UIView alloc] initWithFrame:CGRectMake(6, 6, th - 12, th - 12)];
@@ -4643,13 +4651,14 @@ static void ShowPresets(void) {
     panel.layer.cornerRadius = 36; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sh addSubview:panel];
+    NGApply(panel);   // 布局面板
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, W, 28)];
     t.text = @"布局"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     [panel.contentView addSubview:t];
     UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 66, W, H - 66)];
     [panel.contentView addSubview:sv];
     CGFloat y = 4;
-    UIButton *save = SheetRow(@"Save Current Layout", @"plus.circle.fill", UIColor.systemBlueColor, CGRectMake(16, y, W - 32, rowH));
+    UIButton *save = SheetRow(@"保存当前布局", @"plus.circle.fill", UIColor.systemBlueColor, CGRectMake(16, y, W - 32, rowH));
     [save addTarget:[C26PresetCtl shared] action:@selector(save:) forControlEvents:UIControlEventTouchUpInside];
     [sv addSubview:save]; y += rowH + 10;
     for (NSString *n in names) {
@@ -4664,7 +4673,7 @@ static void ShowPresets(void) {
         [sv addSubview:d];
         y += rowH + 10;
     }
-    UIButton *reset = SheetRow(@"Reset to Apple's Layout", @"arrow.counterclockwise", UIColor.systemRedColor, CGRectMake(16, y, W - 32, rowH));
+    UIButton *reset = SheetRow(@"恢复 Apple 布局", @"arrow.counterclockwise", UIColor.systemRedColor, CGRectMake(16, y, W - 32, rowH));
     [reset addTarget:[C26PresetCtl shared] action:@selector(reset:) forControlEvents:UIControlEventTouchUpInside];
     [sv addSubview:reset]; y += rowH + 10;
     sv.contentSize = CGSizeMake(W, y + 10);
@@ -5183,11 +5192,11 @@ static void CardBuild(UITableViewCell *self) {
     objc_setAssociatedObject(self, kCardBuilt, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     UILabel *t = [UILabel new]; t.tag = 0xC2601;
-    t.text = @"Customize Control Center";
+    t.text = @"自定义控制中心";
     t.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
     t.textColor = UIColor.labelColor; t.numberOfLines = 0;
     UILabel *b = [UILabel new]; b.tag = 0xC2602;
-    b.text = @"Swipe down from the top-right edge to open Control Center. Add, rearrange, and resize any control.";
+    b.text = @"从屏幕右上角向下滑动可打开控制中心。长按可添加、调整位置和大小。";
     b.font = [UIFont systemFontOfSize:15]; b.textColor = UIColor.secondaryLabelColor; b.numberOfLines = 0;
     C26MiniPhone *ph = [[C26MiniPhone alloc] initWithFrame:CGRectMake(0, 0, 66, 132)]; ph.tag = 0xC2603;
     [self.contentView addSubview:t]; [self.contentView addSubview:b]; [self.contentView addSubview:ph];
@@ -5225,8 +5234,8 @@ static Class CardCellClass(void) {
 }
 
 static void CCResetTap(UIViewController *self, SEL _cmd, id spec) {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:@"This will reset your Control Center layout to factory defaults." preferredStyle:UIAlertControllerStyleActionSheet];
-    [a addAction:[UIAlertAction actionWithTitle:@"Reset Control Center" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:@"这将把控制中心布局恢复为默认值。" preferredStyle:UIAlertControllerStyleActionSheet];
+    [a addAction:[UIAlertAction actionWithTitle:@"重置控制中心" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.nano.control26/reset"), NULL, NULL, YES);
         [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
     }]];
@@ -5281,16 +5290,16 @@ static NSArray *FilterCCSpecs(UIViewController *ctl, NSArray *arr) {
     }
     if (sw) {
         id g1 = [S emptyGroupSpecifier];
-        SP(g1, @"Allow access to Control Center within apps. When disabled, you can still access Control Center from the Home Screen.", @"footerText");
+        SP(g1, @"允许在 App 内访问控制中心。关闭后仍可从主屏幕打开控制中心。", @"footerText");
         SP(g1, @YES, @"c26");
         [out addObject:g1];
         [out addObject:sw];
     }
     id g2 = [S emptyGroupSpecifier];
-    SP(g2, @"This will reset your Control Center layout to factory defaults.", @"footerText");
+    SP(g2, @"这将把控制中心布局恢复为默认值。", @"footerText");
     SP(g2, @YES, @"c26");
     [out addObject:g2];
-    id reset = [S preferenceSpecifierNamed:@"Reset Control Center" target:ctl set:NULL get:NULL detail:Nil cell:PSType(@"PSButtonCell", 13) edit:Nil];
+    id reset = [S preferenceSpecifierNamed:@"重置控制中心" target:ctl set:NULL get:NULL detail:Nil cell:PSType(@"PSButtonCell", 13) edit:Nil];
     SP(reset, @YES, @"c26");
     [reset setIdentifier:@"C26_RESET"];
     if ([reset respondsToSelector:@selector(setButtonAction:)]) [reset setButtonAction:NSSelectorFromString(@"c26ResetControlCenter:")];
