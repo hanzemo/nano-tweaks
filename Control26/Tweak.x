@@ -1909,6 +1909,7 @@ static NSString *ShortConnName(NSString *t) {
 @property (nonatomic, strong) UIImageView *icon, *chevron;
 @property (nonatomic, strong) UILabel *title, *sub;
 @property (nonatomic, strong) CAGradientLayer *sheen;
+@property (nonatomic, strong) UIVisualEffectView *glassBox;
 @property (nonatomic, strong) C26Bars *bars;
 @property (nonatomic, weak) UIView *apple;      // Apple's labeled button
 @property (nonatomic) CGPoint touchStart;
@@ -2049,6 +2050,16 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     self.backgroundColor = UIColor.clearColor;
     self.layer.borderWidth = 0;
     if (@available(iOS 13.0, *)) self.layer.cornerCurve = kCACornerCurveContinuous;
+    // Glass goes through a UIVisualEffectView exactly like the expanded
+    // module does: NGApplyForceFilter() has a dedicated branch for that class
+    // (it clears the system effect and puts LiquidAss's backdrop inside
+    // contentView). On a bare UIControl the same call produced nothing.
+    _glassBox = [[UIVisualEffectView alloc] initWithEffect:nil];
+    _glassBox.userInteractionEnabled = NO;
+    _glassBox.backgroundColor = UIColor.clearColor;
+    _glassBox.clipsToBounds = YES;
+    _glassBox.layer.cornerCurve = kCACornerCurveContinuous;
+    [self insertSubview:_glassBox atIndex:0];
     // kept only so -takeOff: has a layer to insert its sweep above
     _sheen = [CAGradientLayer layer];
     _sheen.hidden = YES;
@@ -2095,6 +2106,8 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     _sheen.frame = self.bounds; _sheen.cornerRadius = self.layer.cornerRadius;
     _sheen.hidden = YES;          // LiquidAss draws the rim and the shine
     self.layer.borderWidth = 0;
+    _glassBox.frame = self.bounds;
+    _glassBox.layer.cornerRadius = self.layer.cornerRadius;
     [CATransaction commit];
     // a short name when the full one won't fit (Airplane Mode -> Airplane, Personal Hotspot -> Hotspot)
     NSString *full = objc_getAssociatedObject(self, @selector(title)) ?: _title.text;
@@ -2125,7 +2138,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     // LiquidAss's own glass behind the whole card (iOS 26 tiles). Called from
     // layoutSubviews because the corner radius is only known here, and NGApply
     // is cheap: it re-fits an existing glass view instead of making a new one.
-    NGApplyForceFilter(self, @"dylv.liquidglass.tabbar");
+    NGApplyForceFilter(_glassBox, @"dylv.liquidglass.tabbar");
 }
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _touchStart = [touch locationInView:self];
