@@ -16,8 +16,13 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-static Class NGClass(void) {
-    static Class c;
+// Filter LiquidAss draws with. TabBar is what MusicPill/Messages26/InstaGlass
+// use (they sit next to a tab bar); Control Center has its own.
+#ifndef NG_DEFAULT_FILTER
+#define NG_DEFAULT_FILTER @"dylv.liquidglass.tabbar"
+#endif
+
+static Class NGClass(void) {    static Class c;
     if (!c) {
         Class k = NSClassFromString(@"LGLiveBackdropView");
         if (k && [k instancesRespondToSelector:NSSelectorFromString(@"initWithFrame:groupName:filterType:")]) c = k;
@@ -31,10 +36,10 @@ static CGFloat NGFrost(void) { return gNGFrost; }
 static BOOL NGOn(void) { return NGClass() != nil; }
 static BOOL NGIsGlass(UIView *v) { return [v.accessibilityIdentifier isEqualToString:@"nano.glass"]; }
 
-static UIView *NGMake(CGRect f) {
+static UIView *NGMakeFilter(CGRect f, NSString *filter) {
     Class c = NGClass(); if (!c) return nil;
     UIView *v = nil;
-    @try { v = ((id (*)(id, SEL, CGRect, id, id))objc_msgSend)([c alloc], NSSelectorFromString(@"initWithFrame:groupName:filterType:"), f, nil, @"dylv.liquidglass.tabbar"); }
+    @try { v = ((id (*)(id, SEL, CGRect, id, id))objc_msgSend)([c alloc], NSSelectorFromString(@"initWithFrame:groupName:filterType:"), f, nil, filter); }
     @catch (__unused id e) { v = nil; }
     if (!v) return nil;
     v.userInteractionEnabled = NO;
@@ -43,6 +48,9 @@ static UIView *NGMake(CGRect f) {
     v.layer.masksToBounds = YES;
     if (@available(iOS 13.0, *)) v.layer.cornerCurve = kCACornerCurveContinuous;
     return v;
+}
+static UIView *NGMake(CGRect f) {
+    return NGMakeFilter(f, NG_DEFAULT_FILTER);
 }
 static void NGFit(UIView *v, CGRect f, CGFloat radius) {
     if (!v) return;
@@ -140,7 +148,7 @@ static BOOL NGTheirs(UIView *g) {
 // module chrome itself - so NGApply() removed the glass it had just made and
 // connectivity / music came out with Apple's blur only. Those containers are
 // ours, not LiquidAss's, so here we always build the glass.
-static void NGApplyForce(UIView *g) {
+static void NGApplyForceFilter(UIView *g, NSString *filter) {
     if (!g || [g.accessibilityIdentifier isEqualToString:@"ng.skip"] || !NGClass()) return;
     if (!gNGViews) gNGViews = [NSHashTable weakObjectsHashTable];
     [gNGViews addObject:g];
@@ -174,7 +182,7 @@ static void NGApplyForce(UIView *g) {
     UIView *lgv = nil;
     for (UIView *v in box.subviews) if (NGIsGlass(v)) { lgv = v; break; }
     if (!lgv) {
-        lgv = NGMake(box.bounds);
+        lgv = NGMakeFilter(box.bounds, filter ?: NG_DEFAULT_FILTER);
         if (!lgv) return;
         [box insertSubview:lgv atIndex:0];
     } else if (box.subviews.firstObject != lgv) {
@@ -193,6 +201,9 @@ static void NGApplyForce(UIView *g) {
     NGStyle(lgv, gNGFrost, g.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark);
 }
 
+static void NGApplyForce(UIView *g) {
+    NGApplyForceFilter(g, NG_DEFAULT_FILTER);
+}
 static void NGApply(UIView *g) {
     if (!g || [g.accessibilityIdentifier isEqualToString:@"ng.skip"] || !NGClass()) return;
     if (!gNGViews) gNGViews = [NSHashTable weakObjectsHashTable];

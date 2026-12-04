@@ -838,7 +838,7 @@ static C26PassView *BuildOverlay(UIView *module) {
     glass.layer.cornerCurve = kCACornerCurveContinuous;
     glass.userInteractionEnabled = NO;
     [o addSubview:glass];
-    NGApplyForce(glass);   // music module: LiquidAss glass instead of the system blur
+    NGApplyForceFilter(glass, @"dylv.liquidglass.cc");   // music module: LiquidAss glass instead of the system blur
 
     // Apple's own AirPlay picker button: tapping it opens the real AirPlay menu.
     AVRoutePickerView *air = [AVRoutePickerView new];
@@ -982,7 +982,7 @@ static C26PassView *BuildExpandedOverlay(UIView *module) {
     cap.clipsToBounds = YES;
     cap.layer.cornerCurve = kCACornerCurveContinuous;
     [o addSubview:cap];
-    NGApplyForce(cap);   // AirPlay capsule: LiquidAss glass instead of the system blur
+    NGApplyForceFilter(cap, @"dylv.liquidglass.cc");   // AirPlay capsule: LiquidAss glass instead of the system blur
 
     AVRoutePickerView *picker = [AVRoutePickerView new];
     picker.tag = 22;
@@ -2126,7 +2126,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     // LiquidAss's own glass behind the whole card (iOS 26 tiles). Called from
     // layoutSubviews because the corner radius is only known here, and NGApply
     // is cheap: it re-fits an existing glass view instead of making a new one.
-    NGApplyForce(self);
+    NGApplyForceFilter(self, @"dylv.liquidglass.cc");
 }
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _touchStart = [touch locationInView:self];
@@ -2889,7 +2889,7 @@ static void RoundGlass(UIButton *b) {
     fx.layer.cornerRadius = MIN(b.bounds.size.width, b.bounds.size.height) / 2;
     if (b.imageView) [b bringSubviewToFront:b.imageView];
     if (b.titleLabel) [b bringSubviewToFront:b.titleLabel];
-    NGApplyForce(fx);   // 1.2.2: same liquid glass as MusicPill (force: LiquidAss always draws near us)
+    NGApplyForceFilter(fx, @"dylv.liquidglass.cc");   // 1.2.2: same liquid glass as MusicPill (force: LiquidAss always draws near us)
 }
 static void Pop(UIView *v) {
     [UIView animateWithDuration:0.12 animations:^{ v.transform = CGAffineTransformMakeScale(0.88, 0.88); } completion:^(__unused BOOL f) {
@@ -3550,7 +3550,7 @@ static void ShowAddSheet(void) {
     panel.layer.cornerRadius = 38; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sheet addSubview:panel];
-    NGApplyForce(panel);   // 添加控件面板
+    NGApplyForceFilter(panel, @"dylv.liquidglass.cc");   // 添加控件面板
     UIView *pc = panel.contentView;
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, panel.bounds.size.width, 28)];
     t.text = @"添加控件"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor;
@@ -3786,7 +3786,7 @@ static void ShowPowerOff(void) {
     UIVisualEffectView *ui = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
     ui.frame = w.bounds; ui.tag = POWERUI_TAG; ui.alpha = 0;
     ui.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
-    NGApplyForce(ui);   // 关机界面
+    NGApplyForceFilter(ui, @"dylv.liquidglass.cc");   // 关机界面
 
     // Every action is a slide-to-confirm track. Order matches the list in the
     // issue: 滑动来关机 / 重启用户空间 / 注销 / 强制重启桌面 / 安全模式 / 重启.
@@ -4831,7 +4831,7 @@ static void ShowPresets(void) {
     panel.layer.cornerRadius = 36; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sh addSubview:panel];
-    NGApplyForce(panel);   // 布局面板
+    NGApplyForceFilter(panel, @"dylv.liquidglass.cc");   // 布局面板
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, W, 28)];
     t.text = @"布局"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     [panel.contentView addSubview:t];
