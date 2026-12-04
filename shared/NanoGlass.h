@@ -178,6 +178,19 @@ static void NGApplyForceFilter(UIView *g, NSString *filter) {
         objc_setAssociatedObject(g, kNGBg, box.backgroundColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         box.backgroundColor = UIColor.clearColor;
     }
+    // Host-drawn decoration sits on top of the glass: CAGradientLayer sheens
+    // are layer children, so they paint above every subview no matter how far
+    // down the glass view is inserted. Anything opaque or gradient-shaped on
+    // the host layer has to step aside, otherwise the result looks like no
+    // glass at all - which is exactly what Control26's own cards did.
+    for (CALayer *l in g.layer.sublayers) {
+        if ([l valueForKey:@"ngHidLayer"]) continue;
+        BOOL decorative = [l isKindOfClass:[CAGradientLayer class]] ||
+                          (l.backgroundColor && CFGetAlphaComponent(l.backgroundColor) > 0.01f);
+        if (!decorative) continue;
+        l.hidden = YES;
+        [l setValue:@YES forKey:@"ngHidLayer"];
+    }
 
     UIView *lgv = nil;
     for (UIView *v in box.subviews) if (NGIsGlass(v)) { lgv = v; break; }

@@ -2043,16 +2043,15 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
 - (instancetype)initWithKey:(NSString *)key pill:(BOOL)pill {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _key = key; _pill = pill;
-    self.backgroundColor = [UIColor colorWithWhite:1 alpha:CARD_A];
-    self.layer.borderWidth = 1.1;
-    self.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.32].CGColor;
+    // No self-drawn fill, border or sheen: the card is just a container and
+    // LiquidAss's glass (dylv.liquidglass.cc) supplies the whole look. Drawn
+    // decoration sat above the glass view and hid it completely.
+    self.backgroundColor = UIColor.clearColor;
+    self.layer.borderWidth = 0;
     if (@available(iOS 13.0, *)) self.layer.cornerCurve = kCACornerCurveContinuous;
+    // kept only so -takeOff: has a layer to insert its sweep above
     _sheen = [CAGradientLayer layer];
-    // liquid-glass light: bright at the top edge, a softer catch at the bottom
-    _sheen.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.22].CGColor, (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
-                      (id)[UIColor colorWithWhite:1 alpha:0].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.1].CGColor];
-    _sheen.locations = @[@0, @0.3, @0.8, @1];
-    _sheen.masksToBounds = YES;   // stays inside the rounded corners (no stray white lines)
+    _sheen.hidden = YES;
     [self.layer addSublayer:_sheen];
     _circle = [UIView new];
     _circle.userInteractionEnabled = NO;
@@ -2094,8 +2093,8 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     self.layer.cornerRadius = _pill ? S.height / 2 : (gStyle18 ? 22 : (small ? 24 : 30));
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     _sheen.frame = self.bounds; _sheen.cornerRadius = self.layer.cornerRadius;
-    _sheen.hidden = gStyle18;
-    self.layer.borderWidth = gStyle18 ? 0 : 1.1;
+    _sheen.hidden = YES;          // LiquidAss draws the rim and the shine
+    self.layer.borderWidth = 0;
     [CATransaction commit];
     // a short name when the full one won't fit (Airplane Mode -> Airplane, Personal Hotspot -> Hotspot)
     NSString *full = objc_getAssociatedObject(self, @selector(title)) ?: _title.text;
@@ -2171,7 +2170,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     C26Spring *s = SpringFor(self);
     s.k = 650; s.c = 38; s.tsx = s.tsy = _pill ? 0.965 : 0.93; s.tx = s.ty = 0; s.angle = 0;
     WakeSpring(s);
-    [UIView animateWithDuration:0.12 animations:^{ self.backgroundColor = [UIColor colorWithWhite:1 alpha:CARD_PRESSED]; }];
+    [UIView animateWithDuration:0.12 animations:^{ self.layer.opacity = 0.82f; }];
 }
 - (void)relax:(CGFloat)kick {
     C26Spring *s = SpringFor(self);
@@ -2179,7 +2178,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     s.vsx += kick; s.vsy += kick;
     WakeSpring(s);
     BOOL airOn = [_key isEqualToString:@"air"] && _on;
-    [UIView animateWithDuration:0.25 animations:^{ self.backgroundColor = airOn ? [UIColor.systemOrangeColor colorWithAlphaComponent:0.22] : [UIColor colorWithWhite:1 alpha:CARD_A]; }];
+    [UIView animateWithDuration:0.25 animations:^{ self.layer.opacity = 1.0f; }];
 }
 - (void)cancel { [self relax:0]; }
 - (void)fire {
@@ -2207,7 +2206,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
         self.circle.backgroundColor = on ? ConnOnColor(self.key) : (white ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.2]);
         self.icon.tintColor = white ? [UIColor colorWithWhite:0.12 alpha:1] : UIColor.whiteColor;
         if ([self.key isEqualToString:@"air"])
-            self.backgroundColor = on ? [UIColor.systemOrangeColor colorWithAlphaComponent:0.22] : [UIColor colorWithWhite:1 alpha:CARD_A];
+            self.layer.opacity = 1.0f;
     };
     if (animated && on && [_key isEqualToString:@"air"]) [self takeOff];
     if (animated) [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionAllowUserInteraction animations:apply completion:nil];
