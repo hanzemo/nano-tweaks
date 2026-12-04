@@ -4048,6 +4048,7 @@ static void SeekTo(double t) {
 @property (nonatomic) float value;
 @property (nonatomic) BOOL dragging;
 @property (nonatomic, strong) UIView *track, *fill;
+@property (nonatomic, strong) UIVisualEffectView *glassBox;
 @property (nonatomic, copy) void (^changed)(float v, BOOL done);
 - (void)setLiveValue:(float)v;
 @end
