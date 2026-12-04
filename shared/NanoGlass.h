@@ -38,8 +38,14 @@ static BOOL NGIsGlass(UIView *v) { return [v.accessibilityIdentifier isEqualToSt
 
 static UIView *NGMakeFilter(CGRect f, NSString *filter) {
     Class c = NGClass(); if (!c) return nil;
+    // groupName must not be nil: LGLiveBackdropView keys its backdrop group on
+    // it and skips applyFilters entirely when it is missing, which left every
+    // container with an invisible (present but unrendered) glass view.
+    // A stable per-tweak name also keeps us out of LiquidAss's own groups.
+    static NSString *group;
+    if (!group) group = [NSString stringWithFormat:@"nano.glass.%@", filter ?: @"default"];
     UIView *v = nil;
-    @try { v = ((id (*)(id, SEL, CGRect, id, id))objc_msgSend)([c alloc], NSSelectorFromString(@"initWithFrame:groupName:filterType:"), f, nil, filter); }
+    @try { v = ((id (*)(id, SEL, CGRect, id, id))objc_msgSend)([c alloc], NSSelectorFromString(@"initWithFrame:groupName:filterType:"), f, group, filter); }
     @catch (__unused id e) { v = nil; }
     if (!v) return nil;
     v.userInteractionEnabled = NO;
