@@ -132,6 +132,67 @@ static BOOL NGTheirs(UIView *g) {
 #endif
 }
 // turn a glass view of ours into the liquid glass (call it again whenever its frame or radius changes)
+// Same as NGApply(), but never steps aside for LiquidAss's own glass.
+//
+// NGApply() gives up (NGRemove -> return) as soon as LGTheirsOn() finds a
+// LiquidAss glass view within 4 levels of the view we are about to build on.
+// Inside Control Center that check is always true - LiquidAss draws the
+// module chrome itself - so NGApply() removed the glass it had just made and
+// connectivity / music came out with Apple's blur only. Those containers are
+// ours, not LiquidAss's, so here we always build the glass.
+static void NGApplyForce(UIView *g) {
+    if (!g || [g.accessibilityIdentifier isEqualToString:@"ng.skip"] || !NGClass()) return;
+    if (!gNGViews) gNGViews = [NSHashTable weakObjectsHashTable];
+    [gNGViews addObject:g];
+
+    UIView *box = NGBox(g);
+    // A UIVisualEffectView must stop drawing its own blur, or the two fight
+    // and the result looks like no glass at all.
+    if ([g isKindOfClass:[UIVisualEffectView class]]) {
+        UIVisualEffectView *e = (UIVisualEffectView *)g;
+        if (e.effect) {
+            objc_setAssociatedObject(e, kNGFx, e.effect, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            e.effect = nil;
+        }
+        for (UIView *s in box.subviews)
+            if (!NGIsGlass(s) && [s class] == [UIView class] && !s.subviews.count &&
+                s.backgroundColor && !s.hidden) {
+                s.hidden = YES;
+                objc_setAssociatedObject(s, kNGBg, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        for (CALayer *l in box.layer.sublayers)
+            if (([l.name hasSuffix:@"sheen"] || [l.name hasSuffix:@"shine"]) && !l.hidden) {
+                l.hidden = YES;
+                [l setValue:@YES forKey:@"ngHid"];
+            }
+    }
+    if (box.backgroundColor && ![box.backgroundColor isEqual:UIColor.clearColor]) {
+        objc_setAssociatedObject(g, kNGBg, box.backgroundColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        box.backgroundColor = UIColor.clearColor;
+    }
+
+    UIView *lgv = nil;
+    for (UIView *v in box.subviews) if (NGIsGlass(v)) { lgv = v; break; }
+    if (!lgv) {
+        lgv = NGMake(box.bounds);
+        if (!lgv) return;
+        [box insertSubview:lgv atIndex:0];
+    } else if (box.subviews.firstObject != lgv) {
+        [box sendSubviewToBack:lgv];
+    }
+    lgv.layer.zPosition = -100;
+
+    // LiquidAss draws rim and shine itself; ours would double up.
+    if (g.layer.borderWidth != 0) g.layer.borderWidth = 0;
+    for (CALayer *l in g.layer.sublayers) if ([l.name hasSuffix:@".rim"] && l.opacity != 0) l.opacity = 0;
+    if (!g.clipsToBounds && ![g isKindOfClass:[UIButton class]]) g.clipsToBounds = YES;
+
+    CGFloat r = g.layer.cornerRadius > 0 ? g.layer.cornerRadius
+                                         : MIN(g.bounds.size.width, g.bounds.size.height) / 2;
+    NGFit(lgv, box.bounds, r);
+    NGStyle(lgv, gNGFrost, g.traitCollection.userInterfaceStyle != UIUserInterfaceStyleDark);
+}
+
 static void NGApply(UIView *g) {
     if (!g || [g.accessibilityIdentifier isEqualToString:@"ng.skip"] || !NGClass()) return;
     if (!gNGViews) gNGViews = [NSHashTable weakObjectsHashTable];

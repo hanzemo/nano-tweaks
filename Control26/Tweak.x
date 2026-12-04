@@ -834,7 +834,7 @@ static C26PassView *BuildOverlay(UIView *module) {
     glass.layer.cornerCurve = kCACornerCurveContinuous;
     glass.userInteractionEnabled = NO;
     [o addSubview:glass];
-    NGApply(glass);   // music module: LiquidAss glass instead of the system blur
+    NGApplyForce(glass);   // music module: LiquidAss glass instead of the system blur
 
     // Apple's own AirPlay picker button: tapping it opens the real AirPlay menu.
     AVRoutePickerView *air = [AVRoutePickerView new];
@@ -978,7 +978,7 @@ static C26PassView *BuildExpandedOverlay(UIView *module) {
     cap.clipsToBounds = YES;
     cap.layer.cornerCurve = kCACornerCurveContinuous;
     [o addSubview:cap];
-    NGApply(cap);   // AirPlay capsule: LiquidAss glass instead of the system blur
+    NGApplyForce(cap);   // AirPlay capsule: LiquidAss glass instead of the system blur
 
     AVRoutePickerView *picker = [AVRoutePickerView new];
     picker.tag = 22;
@@ -2122,7 +2122,7 @@ static void OpenConnMenu(UIView *labeled, UIControl *round) {
     // LiquidAss's own glass behind the whole card (iOS 26 tiles). Called from
     // layoutSubviews because the corner radius is only known here, and NGApply
     // is cheap: it re-fits an existing glass view instead of making a new one.
-    NGApply(self);
+    NGApplyForce(self);
 }
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _touchStart = [touch locationInView:self];
@@ -3546,7 +3546,7 @@ static void ShowAddSheet(void) {
     panel.layer.cornerRadius = 38; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sheet addSubview:panel];
-    NGApply(panel);   // 添加控件面板
+    NGApplyForce(panel);   // 添加控件面板
     UIView *pc = panel.contentView;
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, panel.bounds.size.width, 28)];
     t.text = @"添加控件"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor;
@@ -3651,7 +3651,7 @@ static void ShowPowerOff(void) {
     UIVisualEffectView *ui = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
     ui.frame = w.bounds; ui.tag = POWERUI_TAG; ui.alpha = 0;
     ui.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
-    NGApply(ui);   // 关机界面
+    NGApplyForce(ui);   // 关机界面
     CGFloat tw = MIN(w.bounds.size.width - 56, 320), th = 68;
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake((w.bounds.size.width - tw) / 2, w.safeAreaInsets.top + 70, tw, th)];
     track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16]; track.layer.cornerRadius = th / 2;
@@ -4651,7 +4651,7 @@ static void ShowPresets(void) {
     panel.layer.cornerRadius = 36; panel.layer.cornerCurve = kCACornerCurveContinuous; panel.clipsToBounds = YES;
     panel.layer.borderWidth = 1; panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     [sh addSubview:panel];
-    NGApply(panel);   // 布局面板
+    NGApplyForce(panel);   // 布局面板
     UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(0, 22, W, 28)];
     t.text = @"布局"; t.textAlignment = NSTextAlignmentCenter; t.textColor = UIColor.whiteColor; t.font = [UIFont systemFontOfSize:21 weight:UIFontWeightBold];
     [panel.contentView addSubview:t];
