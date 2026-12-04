@@ -829,7 +829,7 @@ static C26PassView *BuildOverlay(UIView *module) {
     art.contentMode = UIViewContentModeScaleAspectFill;
     art.clipsToBounds = YES;
     art.layer.cornerCurve = kCACornerCurveContinuous;
-    art.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
+    art.backgroundColor = UIColor.clearColor;
     [o addSubview:art];
 
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
@@ -2870,8 +2870,9 @@ static UIButton *GlassButton(NSString *symbol, CGFloat pt) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     UIVisualEffectView *fx = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
     fx.userInteractionEnabled = NO; fx.clipsToBounds = YES; fx.tag = 1;
-    fx.contentView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
-    fx.layer.borderWidth = 1; fx.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    // LiquidAss draws the fill, rim and shine; nothing of ours on top.
+    fx.contentView.backgroundColor = UIColor.clearColor;
+    fx.layer.borderWidth = 0;
     fx.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [b addSubview:fx];
     if (symbol) [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
@@ -3207,8 +3208,8 @@ static void BuildGrid(UIView *cv, UIView *e) {
         CGRect c = CGRectInset(GridCell(gr, x, y), 2, 2);
         CALayer *l = [CALayer layer];
         l.frame = c; l.cornerRadius = c.size.width / 2; l.name = [NSString stringWithFormat:@"p%d", y / PAGE_ROWS];
-        l.backgroundColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
-        l.borderWidth = 1; l.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+        l.backgroundColor = UIColor.clearColor.CGColor;
+        l.borderWidth = 0;
         [g.layer addSublayer:l];
         if (first) {
             CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"opacity"];
@@ -3571,8 +3572,8 @@ static void ShowAddSheet(void) {
         [tile addTarget:[C26EditCtl shared] action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
         UIView *circle = [[UIView alloc] initWithFrame:CGRectMake((tileW - icon) / 2, 0, icon, icon)];
         circle.userInteractionEnabled = NO;
-        circle.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14]; circle.layer.cornerRadius = icon / 2;
-        circle.layer.borderWidth = 1; circle.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.15].CGColor;
+        circle.backgroundColor = UIColor.clearColor; circle.layer.cornerRadius = icon / 2;
+        circle.layer.borderWidth = 0;
         UIImageView *iv = [[UIImageView alloc] initWithFrame:CGRectInset(circle.bounds, 15, 15)];
         id img = it[@"icon"];
         iv.image = [img isKindOfClass:[UIImage class]] ? img : [UIImage systemImageNamed:@"square.grid.2x2.fill"];
@@ -3790,7 +3791,7 @@ static void ShowPowerOff(void) {
     if (!w || [w viewWithTag:POWERUI_TAG]) return;
     UIVisualEffectView *ui = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
     ui.frame = w.bounds; ui.tag = POWERUI_TAG; ui.alpha = 0;
-    ui.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    ui.contentView.backgroundColor = UIColor.clearColor;
     NGApplyForceFilter(ui, @"dylv.liquidglass.cc");   // 关机界面
 
     // Every action is a slide-to-confirm track. Order matches the list in the
@@ -3816,11 +3817,11 @@ static void ShowPowerOff(void) {
         CGRect tf = CGRectMake((w.bounds.size.width - tw) / 2, startY + ri * (th + gapY), tw, th);
 
         UIView *track = [[UIView alloc] initWithFrame:tf];
-        track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+        track.backgroundColor = UIColor.clearColor;
         track.layer.cornerRadius = th / 2;
-        track.layer.borderWidth = 1;
-        track.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        track.layer.borderWidth = 0;
         track.clipsToBounds = YES;
+        NGApplyForceFilter(track, @"dylv.liquidglass.cc");   // 滑动轨道用玻璃
 
         UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(th, 0, tw - th - 12, th)];
         hint.tag = 3;
@@ -4037,7 +4038,7 @@ static void SeekTo(double t) {
 }
 - (instancetype)initWithFrame:(CGRect)f {
     if (!(self = [super initWithFrame:f])) return nil;
-    _track = [UIView new]; _track.userInteractionEnabled = NO; _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.25]; _track.clipsToBounds = YES;
+    _track = [UIView new]; _track.userInteractionEnabled = NO; _track.backgroundColor = UIColor.clearColor; _track.clipsToBounds = YES;
     _fill = [UIView new]; _fill.userInteractionEnabled = NO; _fill.backgroundColor = UIColor.whiteColor;
     [_track addSubview:_fill]; [self addSubview:_track];
     return self;
@@ -4109,12 +4110,12 @@ static void SeekTo(double t) {
     if (!(self = [super initWithFrame:f])) return nil;
     self.tag = BIG_TAG;
     _card = [UIView new]; _card.userInteractionEnabled = NO;
-    _card.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
-    _card.layer.borderWidth = gStyle18 ? 0 : 1; _card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    _card.backgroundColor = UIColor.clearColor;
+    _card.layer.borderWidth = 0;
     _card.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_card];
     _art = [UIImageView new]; _art.contentMode = UIViewContentModeScaleAspectFill; _art.clipsToBounds = YES;
-    _art.layer.cornerCurve = kCACornerCurveContinuous; _art.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    _art.layer.cornerCurve = kCACornerCurveContinuous; _art.backgroundColor = UIColor.clearColor;
     [self addSubview:_art];
     _title = [UILabel new]; _title.textColor = UIColor.whiteColor; _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _artist = [UILabel new]; _artist.textColor = [UIColor colorWithWhite:1 alpha:0.62]; _artist.font = [UIFont systemFontOfSize:16];
